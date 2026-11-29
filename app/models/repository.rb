@@ -27,7 +27,7 @@ class Repository < ApplicationRecord
 
   def display_subject?
     return true unless private?
-    github_app_installed? && required_plan_available?
+    github_app_installed?
   end
 
   def required_plan_available?
