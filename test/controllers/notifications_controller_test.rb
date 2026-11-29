@@ -23,6 +23,32 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test 'renders the home page with a notice to signed in users during maintenance' do
+    sign_in_as(@user)
+
+    set_env('MAINTENANCE', 'true') do
+      get '/'
+    end
+
+    assert_response :success
+    assert_template 'pages/home'
+    assert_select '.alert', text: /offline for maintenance/
+  end
+
+  test 'rejects api requests during maintenance' do
+    set_env('MAINTENANCE', 'true') do
+      get notifications_path(format: :json), headers: { 'Authorization' => "Bearer #{@user.api_token}" }
+    end
+
+    assert_response :unauthorized
+  end
+
+  test 'shows no maintenance notice by default' do
+    get '/'
+
+    assert_select '.alert', text: /offline for maintenance/, count: 0
+  end
+
   test 'will render 404 if not json' do
     sign_in_as(@user)
     assert_raises ActionController::UrlGenerationError do

@@ -31,6 +31,7 @@ in your GitHub settings for Octobox to work.
 * [Running Octobox as a GitHub App](#running-octobox-as-a-github-app)
 * [Open links in the same tab](#open-links-in-the-same-tab)
 * [Live updates](#live-updates)
+* [Maintenance mode](#maintenance-mode)
 
 # Installation
 ## Deployment to Heroku
@@ -456,3 +457,7 @@ You can set the `OPEN_IN_SAME_TAB` environment variable, which will force all no
 Octobox has an experimental feature where it can live-update notifications when they change using websockets. Only notifications you are currently viewing will be updated, no rows will be added or removed dynamically.
 
 To enable this set the environment variable `PUSH_NOTIFICATIONS` to `true` and ensure you have redis configured for your instance. Also, set `WEBSOCKET_ALLOWED_ORIGINS` to Octobox base URL, e.g. `http://localhost` (it can take multiple values, e.g. `http://localhost,https://localhost`).
+
+## Maintenance mode
+
+Set the environment variable `MAINTENANCE` to `true` to take Octobox offline without stopping it. Everyone is treated as signed out, API requests are rejected, and the home page shows a maintenance notice. Unset it to bring Octobox back.
