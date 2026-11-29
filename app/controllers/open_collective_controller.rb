@@ -3,15 +3,14 @@ class OpenCollectiveController < ApplicationController
   before_action :check_octobox_io
 
   def callback
-    transaction_id = Integer(params[:transactionid], exception: false)
-    transaction = Octobox::OpenCollective.load_transaction(transaction_id) if transaction_id
+    transaction = Octobox::OpenCollective.load_transaction(params[:transactionIdV2])
 
-    if valid_transaction?(transaction) && transaction["result"]["amount"] >= 1000
+    if valid_transaction?(transaction)
       plan = SubscriptionPlan.find_by_name('Open Collective Individual')
       subscription_purchase = SubscriptionPurchase.new(account_id: current_user.github_id,
                                                        unit_count: 1,
                                                        subscription_plan: plan,
-                                                       oc_transactionid: transaction_id,
+                                                       oc_transactionid: transaction["legacyId"],
                                                        next_billing_date: Time.now + 1.month)
 
       if subscription_purchase.save
@@ -25,12 +24,12 @@ class OpenCollectiveController < ApplicationController
   end
 
   def valid_transaction?(transaction)
-    result = transaction && transaction["result"]
-    return false unless result
-    result.dig("collective", "slug") == "octobox" &&
-      result["type"] == "CREDIT" &&
-      Time.parse(result["createdAt"]) > 1.hour.ago
-  rescue ArgumentError, TypeError
+    return false unless transaction
+    transaction.dig("toAccount", "slug") == "octobox" &&
+      transaction["type"] == "CREDIT" &&
+      transaction.dig("amount", "valueInCents") >= 1000 &&
+      Time.parse(transaction["createdAt"]) > 1.hour.ago
+  rescue ArgumentError, TypeError, NoMethodError
     false
   end
 end

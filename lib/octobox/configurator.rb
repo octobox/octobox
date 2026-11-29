@@ -235,10 +235,6 @@ module Octobox
       Rails.application.credentials.bugsnag_js_api_key || ENV['BUGSNAG_JS_API_KEY']
     end
 
-    def open_collective_api_key
-      Rails.application.credentials.open_collective_api_key || ENV['OPEN_COLLECTIVE_API_KEY']
-    end
-
     private
 
     def env_boolean(env_var_name)
