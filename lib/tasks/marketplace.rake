@@ -6,7 +6,7 @@ namespace :marketplace do
   end
 
   task sync_subscriptions: :environment do
-    return unless Octobox.io?
+    next unless Octobox.io?
 
     SubscriptionPlan.github.find_each(&:sync_purchases)
   end
