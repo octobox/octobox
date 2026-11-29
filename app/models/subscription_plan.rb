@@ -6,7 +6,7 @@ class SubscriptionPlan < ApplicationRecord
   scope :github, -> { where.not(github_id: nil) }
 
   def private_repositories_enabled?
-    name.match?(/private/i) || name.match?(/personal/i) || name.match?(/individual/i) || name.match?(/organisation/i)
+    name.match?(/private/i) || name.match?(/personal/i) || name.match?(/individual/i) || name.match?(/organi[sz]ation/i)
   end
 
   def github?
