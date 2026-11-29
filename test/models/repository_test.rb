@@ -63,12 +63,12 @@ class RepositoryTest < ActiveSupport::TestCase
     refute repository.display_subject?
   end
 
-  test 'display_subject is false for private repos with an unpaid app installed on Octobox.io' do
+  test 'display_subject is true for private repos with an unpaid app installed on Octobox.io' do
     stub_env_var('OCTOBOX_IO', 'true')
     app_installation = create(:app_installation)
     app_installation.stubs(:private_repositories_enabled?).returns(false)
     repository = create(:repository, full_name: 'private/repo', private: true, app_installation: app_installation)
-    refute repository.display_subject?
+    assert repository.display_subject?
   end
 
   test 'display_subject is true for private repos with a paid app installed' do

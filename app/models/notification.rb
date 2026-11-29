@@ -72,9 +72,7 @@ class Notification < ApplicationRecord
   end
 
   def display?
-    return true unless private?
-    return true unless Octobox.io?
-    repository.try(:display_subject?) || user.has_personal_plan?
+    true
   end
 
   def self.archive(notifications, value, undo_action: nil)
