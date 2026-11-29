@@ -102,6 +102,11 @@ module Octobox
     end
     attr_writer :restricted_access_enabled
 
+    def maintenance_mode
+      @maintenance_mode || env_boolean('MAINTENANCE')
+    end
+    attr_writer :maintenance_mode
+
     def github_organization_id
       @github_organization_id || env_integer('GITHUB_ORGANIZATION_ID')
     end

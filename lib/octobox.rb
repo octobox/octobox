@@ -22,6 +22,10 @@ module Octobox
       config.restricted_access_enabled
     end
 
+    def maintenance_mode?
+      config.maintenance_mode
+    end
+
     def github_app?
       config.github_app
     end

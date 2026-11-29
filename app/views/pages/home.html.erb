@@ -1,3 +1,9 @@
+<% if Octobox.maintenance_mode? %>
+  <div class='alert alert-warning text-center mb-0' role='alert'>
+    Octobox is temporarily offline for maintenance.
+  </div>
+<% end %>
+
 <div class='not-a-nav sticky-top'>
   <%= link_to documentation_path, class: 'btn btn-dark m-3 float-left' do %>
     <span class='mr-1'>More Info</span>

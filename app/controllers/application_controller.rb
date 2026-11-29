@@ -47,6 +47,7 @@ class ApplicationController < ActionController::Base
   end
 
   def current_user
+    return if Octobox.maintenance_mode?
     @current_user ||= authenticate_with_http_token { |token, _| User.find_by(api_token: token) }
     @current_user ||= (cookies.permanent.signed[:user_id] && User.find_by(id: cookies.permanent.signed[:user_id]))
   end
