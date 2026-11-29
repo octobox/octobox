@@ -66,5 +66,7 @@ class Repository < ApplicationRecord
         nil
       end
     end
+  rescue Octokit::NotFound, Octokit::InstallationSuspended
+    # the installation was deleted or suspended on GitHub
   end
 end
