@@ -45,6 +45,8 @@ namespace :tasks do
 
   desc "Sync App Installations"
   task sync_installations: :environment do
+    next unless Octobox.io?
+
     AppInstallation.sync_all
   end
 
@@ -55,6 +57,8 @@ namespace :tasks do
 
   desc "cleanup unique-jobs cache"
   task cleanup_unique_jobs: :environment do
+    next unless Octobox.io?
+
     Sidekiq.redis do |conn|
       conn.keys('uniquejobs:*').each do |key|
         conn.del(key)
