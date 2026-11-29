@@ -21,6 +21,14 @@ class SubscriptionPlanTest < ActiveSupport::TestCase
     assert @subscription_plan.private_repositories_enabled?
   end
 
+  test 'private_repositories_enabled for "organisation" plans in either spelling' do
+    @subscription_plan.name = 'Open Collective Organisation'
+    assert @subscription_plan.private_repositories_enabled?
+
+    @subscription_plan.name = 'Organization projects'
+    assert @subscription_plan.private_repositories_enabled?
+  end
+
   test 'private_repositories_enabled for "other" plans' do
     @subscription_plan.name = 'Free'
     refute @subscription_plan.private_repositories_enabled?
