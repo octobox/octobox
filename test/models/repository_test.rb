@@ -102,7 +102,34 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_subject_synced subject_url
   end
 
+  test 'sync_subjects skips a repository whose installation is suspended' do
+    subject_url = stub_subject_to_sync
+    stub_access_tokens_failure(403, 'This installation has been suspended')
+
+    @repository.sync_subjects
+    UpdateRepoSubjectsWorker.drain
+
+    assert_not_requested :get, subject_url
+    assert_empty SyncSubjectWorker.jobs
+  end
+
+  test 'sync_subjects skips a repository whose installation was deleted' do
+    subject_url = stub_subject_to_sync
+    stub_access_tokens_failure(404, 'Not Found')
+
+    @repository.sync_subjects
+    UpdateRepoSubjectsWorker.drain
+
+    assert_not_requested :get, subject_url
+    assert_empty SyncSubjectWorker.jobs
+  end
+
   private
+
+  def stub_access_tokens_failure(status, message)
+    stub_request(:post, /https:\/\/api\.github\.com\/app\/installations\/\d+\/access_tokens\z/)
+      .to_return(status: status, body: { message: message }.to_json, headers: { 'Content-Type' => 'application/json' })
+  end
 
   def stub_subject_to_sync
     stub_access_tokens_request
