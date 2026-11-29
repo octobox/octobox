@@ -3,8 +3,18 @@ module Octobox
     INDIVIDUAL_COST_PER_PERIOD = 10
     ORGANISATION_COST_PER_PERIOD= 100
 
-    def self.load_transaction(transaction_id)
-      Oj.load(Typhoeus.get("https://api.opencollective.com/v1/collectives/octobox/transactions/#{Integer(transaction_id)}?apiKey=#{Octobox.config.open_collective_api_key}").body)
+    GRAPHQL_URL = 'https://api.opencollective.com/graphql/v2'
+    TRANSACTION_QUERY = 'query($id: String!) { transaction(id: $id) { legacyId type createdAt amount { valueInCents } toAccount { slug } } }'
+
+    UUID_FORMAT = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+
+    def self.load_transaction(transaction_uuid)
+      return unless transaction_uuid.to_s.match?(UUID_FORMAT)
+
+      response = Typhoeus.post(GRAPHQL_URL,
+                               headers: { 'Content-Type' => 'application/json' },
+                               body: { query: TRANSACTION_QUERY, variables: { id: transaction_uuid } }.to_json)
+      Oj.load(response.body)&.dig('data', 'transaction')
     end
 
     def self.sync

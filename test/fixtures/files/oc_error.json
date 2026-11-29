@@ -1,3 +1,13 @@
 {
-  "error": "TypeError: Cannot read property 'collective' of null"
+  "errors": [
+    {
+      "message": "Transaction Not Found",
+      "locations": [{ "line": 1, "column": 23 }],
+      "path": ["transaction"],
+      "extensions": { "code": "NotFound" }
+    }
+  ],
+  "data": {
+    "transaction": null
+  }
 }
