@@ -110,7 +110,7 @@ class NotificationsController < ApplicationController
     if request.xhr?
       render json: undo_archive_payload(undo_action)
     else
-      flash[:success] = undo_archive_message(undo_action)
+      flash[:toast] = undo_archive_message(undo_action)
       redirect_back fallback_location: root_path
     end
   end
@@ -119,7 +119,7 @@ class NotificationsController < ApplicationController
     undo_action = current_user.notification_undo_actions.find_by(token: params[:token])
 
     if undo_action&.restore!
-      flash[:success] = 'Notification action undone'
+      flash[:toast] = 'Undone.'
     else
       flash[:error] = 'Undo link has expired'
     end
@@ -179,22 +179,29 @@ class NotificationsController < ApplicationController
     return {} unless undo_action
 
     {
-      message: 'Notification action complete.',
+      message: archive_notice,
       undo_url: undo_archive_notifications_path(token: undo_action.token)
     }
   end
 
   def undo_archive_message(undo_action)
-    return 'Notification action complete.' unless undo_action
+    return archive_notice unless undo_action
 
     undo_path = undo_archive_notifications_path(token: undo_action.token)
-    "Notification action complete. <a href=\"#{undo_path}\" data-method=\"post\">Undo</a>"
+    "#{archive_notice} <a href=\"#{undo_path}\" data-method=\"post\">Undo</a>"
+  end
+
+  def archive_notice
+    archiving? ? 'Archived.' : 'Unarchived.'
+  end
+
+  def archiving?
+    params[:value] ? ActiveRecord::Type::Boolean.new.cast(params[:value]) : true
   end
 
   def record_archive_undo_action(notifications)
-    archive_value = params[:value] ? ActiveRecord::Type::Boolean.new.cast(params[:value]) : true
-    return if archive_value && !Octobox.background_jobs_enabled?
+    return if archiving? && !Octobox.background_jobs_enabled?
 
-    NotificationUndoAction.record_archive!(current_user, notifications, archived: archive_value)
+    NotificationUndoAction.record_archive!(current_user, notifications, archived: archiving?)
   end
 end

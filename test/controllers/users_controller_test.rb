@@ -150,6 +150,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     patch user_url(@user), params: {user: {regenerate_api_token: '1'}}
     @user.reload
     assert_not_equal token, @user.api_token
+    assert_equal 'Settings updated', flash[:toast]
   end
 
   test 'updates personal_access_token' do
@@ -216,7 +217,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@user)
     delete user_url(@user)
     assert_redirected_to root_path
-    assert_equal "User deleted: #{@user.github_login}", flash[:success]
+    assert_equal "User deleted: #{@user.github_login}", flash[:toast]
     refute User.exists?(@user.id)
   end
 
@@ -321,7 +322,7 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     file = fixture_file_upload_json([notification.attributes.slice('github_id').merge('unread' => false)])
     post '/import', params: {file: file}
     assert_redirected_to root_path
-    assert_equal 'Import complete', flash[:success]
+    assert_equal 'Import complete', flash[:toast]
   end
 
   test 'rejects import without a file' do

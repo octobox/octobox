@@ -22,6 +22,10 @@ class PinnedSearchesControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
     assert_redirected_to '/settings'
     assert_equal @user.pinned_searches.count, 4
+
+    follow_redirect!
+    assert_select '.toast-notice', text: 'Search saved'
+    assert_select '.header-flash-messages', count: 0
   end
 
   test 'shows the form again when a new saved search has no name' do
@@ -69,6 +73,7 @@ class PinnedSearchesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_redirected_to '/settings'
+    assert_equal 'Search updated', flash[:toast]
     pinned_search.reload
 
     assert_equal pinned_search.query, "inbox:true owner:octobox type:issue"
@@ -100,6 +105,7 @@ class PinnedSearchesControllerTest < ActionDispatch::IntegrationTest
     delete "/pinned_searches/#{pinned_search.id}"
     assert_response :redirect
     assert_redirected_to '/settings'
+    assert_equal 'Search deleted', flash[:toast]
     assert_equal @user.pinned_searches.count, 3
   end
 
