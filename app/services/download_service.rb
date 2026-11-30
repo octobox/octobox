@@ -70,6 +70,7 @@ class DownloadService
     complete = true
     notifications.each do |notification|
       n = existing_notifications.find{|en| en.github_id == notification.id.to_i}
+      next if n.nil? && deleted_locally?(notification)
       n = user.notifications.new(github_id: notification.id, archived: false) if n.nil?
       begin
         n.update_from_api_response(notification)
@@ -78,5 +79,11 @@ class DownloadService
       end
     end
     complete
+  end
+
+  # An earlier sync already stored everything up to last_synced_at, so a
+  # thread from before then with no local record was deleted by the user.
+  def deleted_locally?(notification)
+    user.last_synced_at.present? && notification.updated_at < user.last_synced_at
   end
 end
