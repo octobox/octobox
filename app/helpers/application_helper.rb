@@ -18,8 +18,8 @@ module ApplicationHelper
     return if alerts.empty?
     concat(content_tag(:div, class: "flex-header header-flash-messages") do
       alerts.each do |msg_type, message|
-        concat(content_tag(:div, message, class: "alert #{bootstrap_class_for(msg_type)} fade show") do
-          concat content_tag(:button, '', class: 'btn-close', data: { 'bs-dismiss': 'alert' }, aria: { label: 'Close' })
+        concat(content_tag(:div, message, class: "alert #{bootstrap_class_for(msg_type)} alert-dismissible fade show") do
+          concat content_tag(:button, '', type: 'button', class: 'btn-close', data: { 'bs-dismiss': 'alert' }, aria: { label: 'Close' })
           concat message.html_safe
         end)
       end

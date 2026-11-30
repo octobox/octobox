@@ -1,5 +1,7 @@
+$nav-divider-color: $border-color !default;
+
 .nav-filters {
-  border-top: 1px solid $border-color;
+  border-top: 1px solid $nav-divider-color;
   margin: 4px 0;
   padding: 4px 0 0;
 

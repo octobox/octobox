@@ -35,14 +35,14 @@ body {
   z-index: 1080;
   padding: 0.5rem 0.75rem;
   border-radius: 0.25rem;
-  background-color: theme-color("dark");
-  color: #fff;
+  background-color: $dark;
+  color: color-contrast($dark);
   font-size: 0.875rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 
   a {
     margin-left: 0.5rem;
-    color: #fff;
+    color: inherit;
     text-decoration: underline;
   }
 }

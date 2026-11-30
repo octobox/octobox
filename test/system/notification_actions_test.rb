@@ -159,8 +159,9 @@ class NotificationActionsTest < ApplicationSystemTestCase
 
     assert_no_selector '.header-flash-messages'
     assert_equal 'fixed', page.evaluate_script("getComputedStyle(document.querySelector('.toast-notice')).position")
-    within '.toast-notice' do
-      assert_text 'Archived.'
+    toast = find('.toast-notice', text: 'Archived.')
+    assert_match(/\Argb\(/, toast.evaluate_script('getComputedStyle(this).backgroundColor'))
+    within toast do
       click_link 'Undo'
     end
 

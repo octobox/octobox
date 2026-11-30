@@ -1,6 +1,6 @@
-<div id="<%= 'comment-'+comment.id.to_s %>" class="card-comment card mt-3 ">
-
-  <div class="card-header clickable d-flex align-items-center text-muted <%='collapsed' if @notification && !comment.unread?(@notification) && !(@comments.length <= index + 1) %>" data-bs-toggle='collapse' data-bs-target=".comment-<%= comment.id.to_s%>" aria-expanded='false' aria-controls="comment-<%= comment.id.to_s%>">
+<% expanded = @notification.nil? || comment.unread?(@notification) || index == @comments.length - 1 %>
+<div id="comment-<%= comment.id %>" class="card-comment card mt-3">
+  <div class="card-header d-flex align-items-center text-muted">
 
     <%= image_tag(avatar_url(comment.author), width: 20, class: 'me-3 align-self-center') %>
 
@@ -11,9 +11,12 @@
       <b><%= link_to comment.author, Octobox.config.github_domain+comment.author_url_path, class: 'text-muted', target: '_blank', rel: "noopener" %></b> <%= comment.review_state.nil? ? 'commented' : 'reviewed' %> <span class='text-muted'> <%=time_ago_in_words(comment.created_at).to_s %> ago</span>
       <%= octicon 'sync', height: 14, class: "spinning float-end" if !comment.github_id %>
     </div>
+    <button type="button" class="btn btn-sm btn-link text-muted" data-bs-toggle="collapse" data-bs-target="#comment-body-<%= comment.id %>" aria-controls="comment-body-<%= comment.id %>" aria-expanded="<%= expanded %>" aria-label="Toggle comment by <%= comment.author %>">
+      <%= octicon 'chevron-down', height: 16 %>
+    </button>
   </div>
 
-  <div class="<%= 'comment-'+comment.id.to_s %> card-body collapse <%= 'show' if @notification.nil? || comment.unread?(@notification) || @comments.length <= index + 1 %> ">
+  <div id="comment-body-<%= comment.id %>" class="card-body collapse <%= 'show' if expanded %>">
     <% if comment.body.present? %>
       <%== parse_markdown(comment.body) %>
     <% else %>

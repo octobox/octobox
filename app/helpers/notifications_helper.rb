@@ -306,7 +306,7 @@ module NotificationsHelper
     return unless status.present?
     content_tag(:span,
       octicon(NOTIFICATION_STATUS_OCTICON[status], height: 24, class: status),
-      class: "badge bg-light text-dark badge-pr #{status}",
+      class: "badge badge-pr #{status}",
       title: status.humanize,
       data: {'bs-toggle': 'tooltip'}
     )

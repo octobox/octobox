@@ -49,7 +49,7 @@
 .card-body blockquote {
   margin: 0 0 1rem;
   line-height: 2rem;
-  background: var(--light);
+  background: var(--bs-light);
 }
 
 .card-body blockquote p {
@@ -143,8 +143,12 @@
     transition: all .1s ease-out;
 }
 
-.card-header.collapsed{
+.card-comment .card-header:has(button[aria-expanded="false"]) {
   border-bottom: 0;
+}
+
+.card-comment button[aria-expanded="false"] .octicon-chevron-down {
+  transform: rotate(-90deg);
 }
 
 @include media-breakpoint-down(xl){

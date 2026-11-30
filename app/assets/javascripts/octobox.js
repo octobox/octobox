@@ -959,8 +959,8 @@ var Octobox = (function() {
     document.querySelectorAll(".header-flash-messages").forEach(el => el.remove());
     var alert_html = [
       "<div class='flex-header header-flash-messages'>",
-      "  <div class='alert alert-" + type + " fade show'>",
-      "    <button class='btn-close' data-bs-dismiss='alert'></button>",
+      "  <div class='alert alert-" + type + " alert-dismissible fade show'>",
+      "    <button type='button' class='btn-close' data-bs-dismiss='alert' aria-label='Close'></button>",
              message,
       "  </div>",
       "</div>"
