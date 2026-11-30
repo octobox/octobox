@@ -37,7 +37,7 @@ class SessionsController < ApplicationController
   def authorize_access!
     return true unless Octobox.restricted_access_enabled?
 
-    client = Octokit::Client.new(access_token: auth_hash.credentials.token)
+    client = Octobox.octokit_client(access_token: auth_hash.credentials.token)
     nickname = auth_hash.info.nickname
     return true if organization_member?(client, user: nickname) || team_member?(client, user: nickname)
 
