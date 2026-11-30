@@ -26,9 +26,9 @@ class PersonalAccessTokenValidator < ActiveModel::Validator
   end
 
   def validate_token_credentials(record)
-    valid_credentials = Octokit::Client.new.validate_credentials(
-      access_token: record.effective_access_token)
-    record.errors.add(*ERRORS[:invalid_token]) unless valid_credentials
+    Octobox.octokit_client(access_token: record.effective_access_token).user
+  rescue Octokit::Unauthorized
+    record.errors.add(*ERRORS[:invalid_token])
   end
 
   def validate_github_id(record)

@@ -101,11 +101,11 @@ class User < ApplicationRecord
   end
 
   def personal_access_token_client
-    Octokit::Client.new(access_token: personal_access_token, auto_paginate: true) if personal_access_token_enabled?
+    Octobox.octokit_client(access_token: personal_access_token, auto_paginate: true) if personal_access_token_enabled?
   end
 
   def access_token_client
-    Octokit::Client.new(access_token: access_token, auto_paginate: true) if access_token.present?
+    Octobox.octokit_client(access_token: access_token, auto_paginate: true) if access_token.present?
   end
 
   def comment_client(comment)
@@ -114,7 +114,7 @@ class User < ApplicationRecord
   end
 
   def app_installation_client
-    Octokit::Client.new(access_token: app_token, auto_paginate: true) if app_token.present?
+    Octobox.octokit_client(access_token: app_token, auto_paginate: true) if app_token.present?
   end
 
   def github_avatar_url
