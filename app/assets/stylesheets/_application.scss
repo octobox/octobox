@@ -118,6 +118,10 @@
   display: none;
 }
 
+.select_all.active .octicon {
+  fill: currentColor;
+}
+
 .settings-sha {
   margin: 35px 0 10px;
 }

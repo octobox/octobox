@@ -35,6 +35,48 @@ class NotificationActionsTest < ApplicationSystemTestCase
     ActionController::Base.allow_forgery_protection = false
   end
 
+  test 'select all across pages shows its counts and state on a small screen' do
+    page.current_window.resize_to(390, 800)
+    visit root_path(per_page: 2)
+    toggle_select_all
+
+    button = find('button.select_all')
+    assert_equal '2 | 3', button.text.squish
+    refute_includes button[:class], 'active'
+
+    page.execute_script("document.querySelector('button.select_all').click()")
+
+    assert_selector 'button.select_all.all_selected.active'
+    icon_matches_text = page.evaluate_script("getComputedStyle(document.querySelector('button.select_all .octicon')).fill === getComputedStyle(document.querySelector('button.select_all')).color")
+    assert icon_matches_text
+  end
+
+  test 'deselecting a row cancels select all across pages' do
+    visit root_path(per_page: 2)
+    toggle_select_all
+    page.execute_script("document.querySelector('button.select_all').click()")
+    assert_selector 'button.select_all.all_selected', visible: :all
+
+    toggle_notification_checkbox(first('tr.notification')[:id].delete_prefix('notification-'))
+
+    assert_no_selector 'button.select_all.all_selected', visible: :all
+  end
+
+  test 'pressing a twice selects all across pages' do
+    visit root_path(per_page: 2)
+
+    send_keys 'a'
+    assert_selector 'button.select_all'
+    assert_no_selector 'button.select_all.all_selected'
+
+    send_keys 'a'
+    assert_selector 'button.select_all.all_selected'
+
+    send_keys 'a'
+    assert_no_selector 'button.select_all.all_selected', visible: :all
+    assert_no_selector 'tr.notification input:checked', visible: :all
+  end
+
   test 'select all checkbox checks all rows' do
     toggle_select_all
     sleep 0.1
