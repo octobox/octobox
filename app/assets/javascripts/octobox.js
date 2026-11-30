@@ -21,6 +21,10 @@ var Octobox = (function() {
       method: 'POST',
       body: formData,
       headers: { 'X-CSRF-Token': getCsrfToken(), 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(function(response) {
+      // A 401 means the page's CSRF token no longer matches the session
+      if (response.status === 401) window.location.reload();
+      return response;
     });
   };
 
@@ -553,13 +557,7 @@ var Octobox = (function() {
     toggleStar(svg, newActiveState);
     toggleStar(threadStar, newActiveState);
 
-    fetch("/notifications/" + id + "/star", {
-      method: 'POST',
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-Token': getCsrfToken()
-      }
-    })
+    postRequest("/notifications/" + id + "/star")
     .then(response => {
       if (!response.ok) throw new Error('Request failed');
     })
