@@ -10,6 +10,13 @@ class ApplicationController < ActionController::Base
 
   before_bugsnag_notify :add_user_info_to_bugsnag if Rails.env.production?
 
+  rescue_from ActionController::InvalidAuthenticityToken do |exception|
+    if request.xhr?
+      head :unauthorized
+    else
+      handle_exception(exception, :unauthorized, I18n.t("exceptions.invalid_authenticity_token"))
+    end
+  end
   rescue_from Octokit::Unauthorized, Octokit::Forbidden do |exception|
     handle_exception(exception, :service_unavailable, I18n.t("exceptions.octokit.unauthorized"))
   end

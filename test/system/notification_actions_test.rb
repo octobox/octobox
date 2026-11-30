@@ -20,6 +20,21 @@ class NotificationActionsTest < ApplicationSystemTestCase
     assert_selector 'button.archive_selected', visible: true
   end
 
+  test 'reloads the page when its CSRF token no longer matches the session' do
+    ActionController::Base.allow_forgery_protection = true
+    visit root_path
+    page.execute_script("document.querySelector('meta[name=\"csrf-token\"]').content = 'stale'; document.body.dataset.stale = 'true'")
+    assert_selector 'body[data-stale]'
+
+    find("#notification-#{@notification1.id} .toggle-star").click
+
+    assert_no_selector 'body[data-stale]'
+    assert_text 'Action test one'
+    refute @notification1.reload.starred
+  ensure
+    ActionController::Base.allow_forgery_protection = false
+  end
+
   test 'select all checkbox checks all rows' do
     toggle_select_all
     sleep 0.1

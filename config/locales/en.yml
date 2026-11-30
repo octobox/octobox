@@ -26,6 +26,7 @@ en:
     edit: 'Edit'
     delete: 'Delete'
   exceptions:
+    invalid_authenticity_token: 'Your session has expired'
     octokit:
       unauthorized: 'Your GitHub token seems to be invalid'
       unavailable: 'Having issues connecting to GitHub'
