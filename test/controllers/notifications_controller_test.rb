@@ -1546,6 +1546,21 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert Notification.exists?(other_users.id)
   end
 
+  test 'deletes every notification in the current view when all are selected' do
+    sign_in_as(@user)
+    Notification.where(user: @user).delete_all
+    archived = create_list(:notification, 3, user: @user, archived: true)
+    inbox = create(:notification, user: @user, archived: false)
+    other_users = create(:notification, archived: true)
+
+    post '/notifications/delete_selected', params: { archive: true, id: ['all'] }, xhr: true
+
+    assert_response :ok
+    assert_empty Notification.where(id: archived.map(&:id))
+    assert Notification.exists?(inbox.id)
+    assert Notification.exists?(other_users.id)
+  end
+
   test 'deleting without ajax redirects back' do
     sign_in_as(@user)
     notification = create(:notification, user: @user, archived: true)

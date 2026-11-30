@@ -148,11 +148,11 @@ module NotificationsHelper
   end
 
   def select_all_button(cur_selected, total)
-    button_tag(type: 'button', class: "select_all btn btn-sm btn-outline-dark hidden-button", 'data-toggle': "tooltip", 'data-placement': "bottom", 'title': "Number of items selected") do
+    button_tag(type: 'button', class: "select_all btn btn-sm btn-outline-dark hidden-button", 'data-toggle': "tooltip", 'data-placement': "bottom", 'title': "Select all #{number_with_delimiter(total)} notifications") do
       octicon('check', height: 16) +
-        content_tag(:span, " #{cur_selected}", class: 'bold d-none d-md-inline-block ml-1') +
+        content_tag(:span, " #{number_with_delimiter(cur_selected)}", class: 'bold ml-1') +
         " | " +
-        content_tag(:span, " #{total}", class: 'd-none d-md-inline-block')
+        content_tag(:span, " #{number_with_delimiter(total)}")
     end if cur_selected < total
   end
 

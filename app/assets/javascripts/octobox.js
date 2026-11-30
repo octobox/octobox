@@ -42,8 +42,13 @@ var Octobox = (function() {
     }
   }
 
+  // First press selects the page, a second extends it to every page, a third clears
   var checkSelectAll = function() {
-    if(DOM.selectAll) {
+    if(!DOM.selectAll) return;
+    var button = document.querySelector("button.select_all");
+    if (DOM.selectAll.checked && button && !button.classList.contains("all_selected")) {
+      setAllSelected(true);
+    } else {
       DOM.selectAll.click();
     }
   };
@@ -351,11 +356,21 @@ var Octobox = (function() {
     });
   }
 
+  var setAllSelected = function(selected) {
+    var button = document.querySelector("button.select_all");
+    if (!button) return;
+    button.classList.toggle("all_selected", selected);
+    button.classList.toggle("active", selected);
+    var spans = button.querySelectorAll("span");
+    if (spans.length === 2) {
+      spans[0].classList.toggle("bold", !selected);
+      spans[1].classList.toggle("bold", selected);
+    }
+  };
+
   var toggleSelectAll = function() {
-    document.querySelectorAll("button.select_all > span").forEach(function(span) {
-      span.classList.toggle("bold");
-    });
-    document.querySelector("button.select_all").classList.toggle("all_selected");
+    var button = document.querySelector("button.select_all");
+    if (button) setAllSelected(!button.classList.contains("all_selected"));
   };
 
   var refreshOnSync = function() {
@@ -602,9 +617,11 @@ var Octobox = (function() {
           selectAllBtn.style.visibility = "hidden";
           selectAllBtn.setAttribute("disabled", "disabled");
         }
+        setAllSelected(false);
       }
     } else {
       // No rows selected - hide all buttons
+      setAllSelected(false);
       if (DOM.selectAll) {
         DOM.selectAll.checked = false;
         DOM.selectAll.indeterminate = false;
