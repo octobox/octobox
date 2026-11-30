@@ -53,6 +53,20 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [['octobox', 3], ['rails', 1]], assigns(:most_active_orgs)
   end
 
+  test 'settings page formats large statistics with delimiters' do
+    sign_in_as(@user)
+    @user.update!(created_at: 1500.days.ago)
+    Notification.where(user: @user).delete_all
+    attributes = attributes_for(:notification, user_id: @user.id)
+    Notification.insert_all(1234.times.map { |n| attributes.merge(github_id: 5_000_000 + n) })
+
+    get settings_path
+
+    assert_select '.card-body p', text: /1,234 notifications/
+    assert_select '.card-body p', text: /1,500 days ago/
+    assert_select 'td', text: '1,234 notifications', count: 2
+  end
+
   test 'settings page counts organisations from the stored owner name' do
     sign_in_as(@user)
     Notification.where(user: @user).delete_all
