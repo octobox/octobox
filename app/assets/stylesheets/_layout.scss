@@ -28,6 +28,25 @@ body {
   }
 }
 
+.toast-notice {
+  position: fixed;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 1080;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.25rem;
+  background-color: theme-color("dark");
+  color: #fff;
+  font-size: 0.875rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+
+  a {
+    margin-left: 0.5rem;
+    color: #fff;
+    text-decoration: underline;
+  }
+}
+
 .flex-content{
   display: flex;
   height: calc(100vh - #{$header-height});
@@ -57,6 +76,7 @@ body {
   flex: 1;
   min-width: 0;
   overflow-x: hidden;
+  overflow-y: auto;
   .text-content{
     h1, h2{
       padding-top: $spacer * 3

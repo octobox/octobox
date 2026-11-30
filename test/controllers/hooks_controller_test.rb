@@ -41,6 +41,47 @@ class HooksControllerTest < ActionController::TestCase
     assert_equal app.permission_pull_requests, "write"
   end
 
+  test 'installation deleted webhook payload removes the installation' do
+    app = create(:app_installation, github_id: 293804)
+    create(:repository, app_installation: app)
+    @request.headers['X-GitHub-Event'] = 'installation'
+
+    post :create, body: { action: 'deleted', installation: { id: 293804 } }.to_json
+
+    assert_response :success
+    assert_equal 0, AppInstallation.count
+    assert_equal 0, Repository.count
+  end
+
+  test 'marketplace_purchase webhook payload records the purchase' do
+    plan = create(:subscription_plan, github_id: 9)
+    payload = {
+      action: 'purchased',
+      marketplace_purchase: { account: { id: 1060 }, billing_cycle: 'monthly', unit_count: 1, on_free_trial: false, plan: { id: 9 } }
+    }
+    @request.headers['X-GitHub-Event'] = 'marketplace_purchase'
+
+    Sidekiq.testing!(:inline) do
+      inline_sidekiq_status { post :create, body: payload.to_json }
+    end
+
+    assert_response :success
+    assert_equal plan, SubscriptionPurchase.find_by(account_id: 1060).subscription_plan
+  end
+
+  test 'marketplace_purchase webhook payload ignores pending changes' do
+    create(:subscription_plan, github_id: 9)
+    payload = { action: 'pending_change', marketplace_purchase: { account: { id: 1060 }, unit_count: 1, plan: { id: 9 } } }
+    @request.headers['X-GitHub-Event'] = 'marketplace_purchase'
+
+    Sidekiq.testing!(:inline) do
+      inline_sidekiq_status { post :create, body: payload.to_json }
+    end
+
+    assert_response :success
+    assert_equal 0, SubscriptionPurchase.count
+  end
+
   test 'issues webhook payload' do
     send_webhook 'issues'
     assert_equal Subject.count, 1
@@ -88,15 +129,71 @@ class HooksControllerTest < ActionController::TestCase
     send_webhook 'repository'
     assert_equal Repository.count, 1
   end
+
+  test 'issues webhook skips a user synced inside the default throttle window' do
+    involve_recently_synced_user_in_issue
+    SyncNotificationsWorker.expects(:perform_in).never
+
+    set_env('WEBHOOK_SYNC_THROTTLE_SECONDS', nil) { send_webhook 'issues' }
+  end
+
+  test 'issues webhook schedules a sync for that user when WEBHOOK_SYNC_THROTTLE_SECONDS is 30' do
+    recently_synced_user = involve_recently_synced_user_in_issue
+    SyncNotificationsWorker.expects(:perform_in).with(1.minute, recently_synced_user.id)
+
+    set_env('WEBHOOK_SYNC_THROTTLE_SECONDS', 30) { send_webhook 'issues' }
+  end
+
+  test 'accepts webhook with valid signature when secret is configured' do
+    Octobox.config.stubs(:github_webhook_secret).returns('mysecret')
+    body = File.read("#{Rails.root}/test/fixtures/github_webhooks/github_app_authorization.json")
+
+    @request.headers['X-Hub-Signature'] = "sha1=#{OpenSSL::HMAC.hexdigest(OpenSSL::Digest.new('sha1'), 'mysecret', body)}"
+    @request.headers['X-GitHub-Event'] = 'github_app_authorization'
+    post :create, body: body
+
+    assert_response :success
+  end
+
+  test 'rejects webhook with invalid signature when secret is configured' do
+    Octobox.config.stubs(:github_webhook_secret).returns('mysecret')
+    body = File.read("#{Rails.root}/test/fixtures/github_webhooks/github_app_authorization.json")
+
+    @request.headers['X-Hub-Signature'] = "sha1=#{'0' * 40}"
+    @request.headers['X-GitHub-Event'] = 'github_app_authorization'
+
+    assert_raises ActiveSupport::MessageVerifier::InvalidSignature do
+      post :create, body: body
+    end
+  end
+
+  test 'rejects webhook with missing signature header when secret is configured' do
+    Octobox.config.stubs(:github_webhook_secret).returns('mysecret')
+    body = File.read("#{Rails.root}/test/fixtures/github_webhooks/github_app_authorization.json")
+
+    @request.headers['X-GitHub-Event'] = 'github_app_authorization'
+
+    assert_raises ActiveSupport::MessageVerifier::InvalidSignature do
+      post :create, body: body
+    end
+  end
 end
 
 def send_webhook(event_type, fixture = nil)
   fixture = event_type if fixture.nil?
   @request.headers['X-GitHub-Event'] = event_type
-  Sidekiq::Testing.inline! do
+  Sidekiq.testing!(:inline) do
     inline_sidekiq_status do
       post :create, body: File.read("#{Rails.root}/test/fixtures/github_webhooks/#{fixture}.json")
     end
   end
   assert_response :success
+end
+
+def involve_recently_synced_user_in_issue
+  Octobox.config.stubs(:github_app).returns(true)
+  user = create(:user, last_synced_at: 1.minute.ago)
+  create(:notification, user: user, repository_full_name: 'andrew/no-rabbits',
+                        subject_url: 'https://api.github.com/repos/andrew/no-rabbits/issues/5')
+  user
 end

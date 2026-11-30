@@ -23,6 +23,32 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test 'renders the home page with a notice to signed in users during maintenance' do
+    sign_in_as(@user)
+
+    set_env('MAINTENANCE', 'true') do
+      get '/'
+    end
+
+    assert_response :success
+    assert_template 'pages/home'
+    assert_select '.alert', text: /offline for maintenance/
+  end
+
+  test 'rejects api requests during maintenance' do
+    set_env('MAINTENANCE', 'true') do
+      get notifications_path(format: :json), headers: { 'Authorization' => "Bearer #{@user.api_token}" }
+    end
+
+    assert_response :unauthorized
+  end
+
+  test 'shows no maintenance notice by default' do
+    get '/'
+
+    assert_select '.alert', text: /offline for maintenance/, count: 0
+  end
+
   test 'will render 404 if not json' do
     sign_in_as(@user)
     assert_raises ActionController::UrlGenerationError do
@@ -87,6 +113,20 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_template 'notifications/index', file: 'notifications/index.html.erb'
     assert_select "span.filter-options *", text: 'Label: bug'
+
+    get '/?status=failure'
+    assert_response :success
+    assert_select "span.filter-options *", text: 'Status: Failure'
+    assert_select "#search-box[value=?]", 'inbox:true status:failure'
+  end
+
+  test 'renders a warning for unsupported negated search prefixes' do
+    sign_in_as(@user)
+
+    get '/', params: {q: '-sort:updated'}
+
+    assert_response :success
+    assert_select '.alert-warning', text: 'Negation is not supported for -sort.'
   end
 
   test 'renders the index page as json if authenticated' do
@@ -182,6 +222,84 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     refute notification3.reload.archived?
   end
 
+  test 'undo archive restores previous archived state' do
+    stub_background_jobs_enabled
+    sign_in_as(@user)
+    notification1 = create(:notification, user: @user, archived: false)
+    notification2 = create(:notification, user: @user, archived: false)
+
+    stub_request(:delete, /https:\/\/api\.github\.com\/notifications\/threads/)
+
+    post '/notifications/archive_selected', params: { id: [notification1.id, notification2.id], value: true }, xhr: true
+    undo_url = JSON.parse(response.body).fetch('undo_url')
+
+    assert notification1.reload.archived?
+    assert notification2.reload.archived?
+
+    post undo_url
+
+    assert_redirected_to root_path
+    refute notification1.reload.archived?
+    refute notification2.reload.archived?
+    assert_equal 'Undone.', flash[:toast]
+
+    follow_redirect!
+    assert_select '.toast-notice', text: 'Undone.'
+    assert_select '.header-flash-messages', count: 0
+  end
+
+  test 'unarchiving reports that the notifications were unarchived' do
+    stub_background_jobs_enabled
+    sign_in_as(@user)
+    notification = create(:notification, user: @user, archived: true)
+
+    post '/notifications/archive_selected', params: { id: [notification.id], value: false }, xhr: true
+
+    refute notification.reload.archived?
+    assert_equal 'Unarchived.', JSON.parse(response.body).fetch('message')
+  end
+
+  test 'archive with undo schedules GitHub archive after undo window' do
+    stub_background_jobs_enabled
+    sign_in_as(@user)
+    notification = create(:notification, user: @user, archived: false)
+
+    post '/notifications/archive_selected', params: { id: [notification.id], value: true }, xhr: true
+
+    data = JSON.parse(response.body)
+    assert_match %r{/notifications/undo_archive\?token=}, data['undo_url']
+    assert_equal 1, ArchiveWorker.jobs.size
+    assert_in_delta NotificationUndoAction::ARCHIVE_DELAY.from_now.to_f, ArchiveWorker.jobs.first['at'], 2
+  end
+
+  test 'undo archive cannot restore expired action' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user, archived: false)
+    undo_action = NotificationUndoAction.record_archive!(@user, @user.notifications.where(id: notification.id))
+    undo_action.update!(expires_at: 1.minute.ago)
+    notification.update!(archived: true)
+
+    post undo_archive_notifications_path(token: undo_action.token)
+
+    assert_redirected_to root_path
+    assert notification.reload.archived?
+    assert_equal 'Undo link has expired', flash[:error]
+  end
+
+  test 'undo archive cannot restore another users action' do
+    sign_in_as(@user)
+    other_user = create(:user)
+    notification = create(:notification, user: other_user, archived: false)
+    undo_action = NotificationUndoAction.record_archive!(other_user, other_user.notifications.where(id: notification.id))
+    notification.update!(archived: true)
+
+    post undo_archive_notifications_path(token: undo_action.token)
+
+    assert_redirected_to root_path
+    assert notification.reload.archived?
+    assert_equal 'Undo link has expired', flash[:error]
+  end
+
   test 'archives all notifications' do
     sign_in_as(@user)
     notification1 = create(:notification, user: @user, archived: false)
@@ -205,6 +323,8 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     notification3 = create(:notification, user: @user, archived: false)
 
+    stub_request(:delete, /https:\/\/api\.github\.com\/notifications\/threads/)
+
     post '/notifications/archive_selected', params: { unread: true, id: ['all'], value: true }, xhr: true
 
     assert_response :ok
@@ -218,6 +338,8 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as(@user)
     notification1 = create(:notification, user: @user, archived: false)
     notification2 = create(:notification, user: @user, archived: false)
+
+    stub_request(:delete, /https:\/\/api\.github\.com\/notifications\/threads/)
 
     post '/notifications/archive_selected', params: { unread: true, id: ['all'], value: nil }, xhr: true
 
@@ -233,7 +355,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mute).with([notification1, notification2])
+    Notification.expects(:mute).with { |scope| scope.sort_by(&:id) == [notification1, notification2] }
 
     post '/notifications/mute_selected', params: { id: [notification1.id, notification2.id] }, xhr: true
     assert_response :ok
@@ -246,7 +368,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     notification3 = create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mute).with([notification1, notification2, notification3])
+    Notification.expects(:mute).with { |scope| scope.sort_by(&:id) == [notification1, notification2, notification3] }
 
     post '/notifications/mute_selected', params: { id: ['all'] }, xhr: true
     assert_response :ok
@@ -258,7 +380,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mark_read).with([notification1, notification2])
+    Notification.expects(:mark_read).with { |scope| scope.sort_by(&:id) == [notification1, notification2] }
 
     post '/notifications/mark_read_selected', params: { id: [notification1.id, notification2.id] }
     assert_response :ok
@@ -271,7 +393,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     notification3 = create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mark_read).with([notification1, notification2, notification3])
+    Notification.expects(:mark_read).with { |scope| scope.sort_by(&:id) == [notification1, notification2, notification3] }
 
     post '/notifications/mark_read_selected', params: { id: ['all'] }
     assert_response :ok
@@ -306,7 +428,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
       @user.reload
 
       assert_response :redirect
-      assert_equal 1, SyncNotificationsWorker.jobs.size
+      assert_sidekiq_job_enqueued(SyncNotificationsWorker, @user.id)
       assert_not_equal job_id, @user.sync_job_id
       assert_not_nil @user.sync_job_id, 'Sync job id was nil'
     end
@@ -423,6 +545,89 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'counts notifications for each sidebar filter' do
+    sign_in_as(@user)
+    Notification.where(user: @user).delete_all
+
+    bot_issue = create(:subject, state: 'open', author: 'dependabot[bot]')
+    create(:label, subject: bot_issue)
+    draft_pull = create(:subject, state: 'open', status: 'success', draft: true, assignees: ":#{@user.github_login}:")
+    closed_issue = create(:subject, state: 'closed', status: 'failure')
+    archived_issue = create(:subject, state: 'merged', draft: true, author: 'renovate-bot')
+
+    create(:notification, user: @user, subject_url: bot_issue.url, subject_type: 'Issue', reason: 'mention', unread: true, repository_full_name: 'a/b')
+    create(:notification, user: @user, subject_url: draft_pull.url, subject_type: 'PullRequest', reason: 'assign', unread: false, repository_full_name: 'a/b')
+    create(:notification, user: @user, subject_url: closed_issue.url, subject_type: 'Issue', reason: 'mention', unread: false, repository_full_name: 'c/d')
+    create(:notification, user: @user, subject_type: 'Release', reason: 'subscribed', unread: true, repository_full_name: 'c/d',
+           subject_url: 'https://api.github.com/repos/c/d/releases/1')
+    create(:notification, user: @user, subject_url: archived_issue.url, subject_type: 'Issue', archived: true)
+    create(:notification, subject_url: closed_issue.url, subject_type: 'Issue')
+    create(:repository, full_name: 'a/b', private: true)
+    create(:repository, full_name: 'c/d', private: false)
+
+    get '/'
+    assert_response :success
+
+    assert_equal({ true => 2, false => 2 }, assigns(:visiblity))
+    assert_select "li[title='a/b'] svg.private-repo", count: 1
+    assert_select "li[title='c/d'] svg.private-repo", count: 0
+    assert_select 'li.is_private-true span.badge', text: '2'
+
+    assert_equal({ 'Issue' => 2, 'PullRequest' => 1, 'Release' => 1 }, assigns(:types))
+    assert_equal({ true => 2, false => 2 }, assigns(:unread_notifications))
+    assert_equal({ 'mention' => 2, 'assign' => 1, 'subscribed' => 1 }, assigns(:reasons))
+    assert_equal({ 'a/b' => 2, 'c/d' => 2 }, assigns(:unread_repositories))
+    assert_equal({ 'open' => 2, 'closed' => 1 }, assigns(:states))
+    assert_equal({ 'success' => 1, 'failure' => 1, nil => 1 }, assigns(:statuses))
+    assert_equal 1, assigns(:draft)
+    assert_equal 1, assigns(:bot_notifications)
+    assert_equal 1, assigns(:assigned)
+    assert_equal 2, assigns(:unlabelled)
+
+    assert_select 'li.state-open span.badge', text: '2'
+    assert_select 'li.status-failure span.badge', text: '1'
+    assert_select 'li.draft-true span.badge', text: '1'
+    assert_select 'li.bot-true span.badge', text: '1'
+    assert_select 'li.unlabelled-true span.badge', text: '2'
+    assert_select 'li.type-Issue span.badge', text: '2'
+  end
+
+  test 'counts sidebar filters for an unlabelled search' do
+    sign_in_as(@user)
+    Notification.where(user: @user).delete_all
+
+    labelled = create(:subject, state: 'open')
+    2.times { |n| create(:label, subject: labelled, name: "label-#{n}") }
+    unlabelled = create(:subject, state: 'closed', draft: true)
+
+    create(:notification, user: @user, subject_url: labelled.url, subject_type: 'Issue')
+    create(:notification, user: @user, subject_url: unlabelled.url, subject_type: 'Issue', archived: true)
+
+    get '/?q=unlabelled%3Atrue'
+    assert_response :success
+
+    assert_equal({ 'Issue' => 1 }, assigns(:types))
+    assert_equal({ 'closed' => 1 }, assigns(:states))
+    assert_equal 1, assigns(:draft)
+    assert_equal 1, assigns(:unlabelled)
+  end
+
+  test 'counts notifications by type, reason and repository in json' do
+    sign_in_as(@user)
+    Notification.where(user: @user).delete_all
+    create(:notification, user: @user, subject_type: 'Issue', reason: 'mention', repository_full_name: 'a/b')
+    create(:notification, user: @user, subject_type: 'Issue', reason: 'assign', repository_full_name: 'c/d')
+    create(:notification, user: @user, subject_type: 'Release', reason: 'mention', repository_full_name: 'c/d')
+
+    get notifications_path(format: :json)
+    assert_response :success
+
+    json = Oj.load(response.body)
+    assert_equal({ 'Issue' => 2, 'Release' => 1 }, json['types'])
+    assert_equal({ 'mention' => 2, 'assign' => 1 }, json['reasons'])
+    assert_equal({ 'a/b' => 1, 'c/d' => 2 }, json['unread_repositories'])
+  end
+
   test 'renders pagination info for notifications in json' do
     sign_in_as(@user)
 
@@ -438,7 +643,6 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'renders author for notifications in json' do
-    skip("This test fails intermittenly")
     sign_in_as(@user)
     notification = create(:notification, user: @user, subject_type: 'Issue')
     create(:subject, notifications: [notification], author: 'andrew')
@@ -746,6 +950,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
 
   test 'search results can filter to exclude label' do
     sign_in_as(@user)
+    @user.notifications.delete_all
     notification1 = create(:notification, user: @user)
     notification2 = create(:notification, user: @user)
     subject1 = create(:subject, notifications: [notification1])
@@ -759,6 +964,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
 
   test 'search results can filter to exclude multiple labels' do
     sign_in_as(@user)
+    @user.notifications.delete_all
     notification1 = create(:notification, user: @user)
     notification2 = create(:notification, user: @user)
     subject1 = create(:subject, notifications: [notification1])
@@ -767,6 +973,91 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     create(:label, subject: subject2, name: 'feature')
     get '/?q=-label%3Abug%2Cfeature'
     assert_equal assigns(:notifications).length, 0
+  end
+
+  test 'negated label search excludes notifications with a matching label among other labels' do
+    sign_in_as(@user)
+    @user.notifications.delete_all
+    excluded = create(:notification, user: @user)
+    included = create(:notification, user: @user)
+    excluded_subject = create(:subject, notifications: [excluded])
+    included_subject = create(:subject, notifications: [included])
+    create(:label, subject: excluded_subject, name: 'bug')
+    create(:label, subject: excluded_subject, name: 'feature')
+    create(:label, subject: included_subject, name: 'feature')
+
+    get '/', params: { q: '-label:bug' }
+
+    assert_response :success
+    assert_select "tr#notification-#{excluded.id}", count: 0
+    assert_select "tr#notification-#{included.id}", count: 1
+    assert_equal 1, assigns(:total)
+  end
+
+  test 'negated label search renders notifications with multiple allowed labels once' do
+    sign_in_as(@user)
+    @user.notifications.delete_all
+    notification = create(:notification, user: @user)
+    subject = create(:subject, notifications: [notification])
+    create(:label, subject: subject, name: 'feature')
+    create(:label, subject: subject, name: 'question')
+
+    get '/', params: { q: '-label:bug' }
+
+    assert_response :success
+    assert_select "tr#notification-#{notification.id}", count: 1
+    assert_equal 1, assigns(:total)
+  end
+
+  test 'negated label search includes notifications without labels' do
+    sign_in_as(@user)
+    @user.notifications.delete_all
+    notification = create(:notification, user: @user)
+    create(:subject, notifications: [notification])
+
+    get '/', params: { q: '-label:bug' }
+
+    assert_response :success
+    assert_select "tr#notification-#{notification.id}", count: 1
+    assert_equal 1, assigns(:total)
+  end
+
+  test 'negated label search matches multiple labels case insensitively with wildcards' do
+    sign_in_as(@user)
+    @user.notifications.delete_all
+    notifications = %w(Bug status:blocked feature).map do |name|
+      notification = create(:notification, user: @user)
+      subject = create(:subject, notifications: [notification])
+      create(:label, subject: subject, name: name)
+      create(:label, subject: subject, name: 'question')
+      notification
+    end
+
+    get '/', params: { q: '-label:bug,status:%' }
+
+    assert_response :success
+    assert_select "tr.notification", count: 1
+    assert_select "tr#notification-#{notifications.last.id}", count: 1
+    assert_equal 1, assigns(:total)
+  end
+
+  test 'negated label search combines with included labels and subject sorting' do
+    sign_in_as(@user)
+    @user.notifications.delete_all
+    excluded = create(:notification, user: @user)
+    included = create(:notification, user: @user)
+    excluded_subject = create(:subject, notifications: [excluded])
+    included_subject = create(:subject, notifications: [included])
+    create(:label, subject: excluded_subject, name: 'bug')
+    create(:label, subject: excluded_subject, name: 'feature')
+    create(:label, subject: included_subject, name: 'feature')
+
+    get '/', params: { q: 'label:feature -label:bug sort:subject' }
+
+    assert_response :success
+    assert_select "tr.notification", count: 1
+    assert_select "tr#notification-#{included.id}", count: 1
+    assert_equal 1, assigns(:total)
   end
 
   test 'search results can filter by state' do
@@ -1031,19 +1322,20 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
 
   test 'search results can exclude bots' do
     sign_in_as(@user)
-    notification1 = create(:notification, user: @user)
-    notification2 = create(:notification, user: @user)
-    notification3 = create(:notification, user: @user)
-    create(:subject, notifications: [notification1], author: 'dependabot[bot]')
-    create(:subject, notifications: [notification2], author: 'py-bot')
-    create(:subject, notifications: [notification3], author: 'andrew')
+    bot1 = create(:subject, author: 'dependabot[bot]')
+    bot2 = create(:subject, author: 'py-bot')
+    human = create(:subject, author: 'andrew')
+    notification1 = create(:notification, user: @user, subject_url: bot1.url)
+    notification2 = create(:notification, user: @user, subject_url: bot2.url)
+    notification3 = create(:notification, user: @user, subject_url: human.url)
 
     get '/?q=bot%3Afalse'
-    assert_equal assigns(:notifications).length, 1
+    assert_includes assigns(:notifications), notification3
+    refute_includes assigns(:notifications), notification1
+    refute_includes assigns(:notifications), notification2
   end
 
   test 'renders a notification page' do
-    skip("This test fails intermittenly")
     sign_in_as(@user)
     notification1 = create(:notification, user: @user)
     create(:subject, notifications: [notification1], comment_count: nil)
@@ -1055,7 +1347,6 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'renders a notification page without comments' do
-    skip("This test fails intermittenly")
     sign_in_as(@user)
     notification1 = create(:notification, user: @user)
     create(:subject, notifications: [notification1], comment_count: nil)
@@ -1065,8 +1356,24 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_template 'notifications/_thread'
   end
 
+  test 'unread preview keeps neighbours after the opened notification is marked read' do
+    sign_in_as(@user)
+    Notification.destroy_all
+    newer = create(:notification, user: @user, unread: true, updated_at: 1.minute.ago)
+    opened = create(:notification, user: @user, unread: true, updated_at: 2.minutes.ago)
+    create(:notification, user: @user, unread: false, updated_at: 3.minutes.ago)
+    older = create(:notification, user: @user, unread: true, updated_at: 4.minutes.ago)
+    stub_request(:patch, %r{/notifications/threads/})
+
+    post '/notifications/mark_read_selected', params: { id: [opened.id] }
+    get notification_path(opened, unread: true), xhr: true
+
+    assert_response :success
+    assert_equal newer.id, assigns(:previous)
+    assert_equal older.id, assigns(:next)
+  end
+
   test 'thread shows five commments' do
-    skip("This test fails intermittenly")
     sign_in_as(@user)
     notification = create(:notification, user: @user)
     subject = create(:subject, notifications: [notification], comment_count: 10)
@@ -1076,7 +1383,6 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'thread shows expanded comments' do
-    skip("This test fails intermittenly")
     sign_in_as(@user)
     notification = create(:notification, user: @user)
     subject = create(:subject, notifications: [notification], comment_count: 10)
@@ -1102,6 +1408,30 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal notification.subject.comments.count, 1
   end
 
+  test 'refuses a comment on a notification whose subject has not been synced' do
+    stub_fetch_subject_enabled
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+
+    post comment_notification_path(notification), params: { comment: { body: 'blah' } }
+
+    assert_redirected_to notification_path(notification)
+    assert_equal 'Could not post your comment', flash[:error]
+  end
+
+  test 'expands comments for an ajax request' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    subject = create(:subject, notifications: [notification], comment_count: 10)
+    10.times { create(:comment, subject: subject) }
+
+    get expand_comments_notification_path(notification), xhr: true
+
+    assert_response :success
+    assert_template 'notifications/show'
+    assert_equal 10, assigns(:comments).length
+  end
+
   test 'renders the lookup page as json if authenticated' do
     sign_in_as(@user)
     notification = create(:notification, user: @user)
@@ -1119,11 +1449,385 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal '{}', response.body
   end
 
+  test 'renders an empty object for the lookup page when no notification matches the url' do
+    sign_in_as(@user)
+
+    get lookup_notifications_path(format: :json, url: 'https://github.com/octobox/octobox/issues/999999')
+    assert_response :success
+    assert_equal '{}', response.body
+  end
+
+  test 'expanding comments shows none when the subject has not been synced' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+
+    get expand_comments_notification_path(notification)
+
+    assert_response :success
+    assert_equal [], assigns(:comments)
+  end
+
+  test 'refuses a comment when the user is not allowed to comment' do
+    sign_in_as(@user)
+    subject = create(:subject)
+    notification = create(:notification, user: @user, subject: subject)
+
+    post comment_notification_path(notification), params: { comment: { body: 'blah' } }
+
+    assert_redirected_to notification_path(notification)
+    assert_equal 'Could not post your comment', flash[:error]
+    assert_equal 0, subject.comments.count
+  end
+
+  test 'unread_count counts unread notifications in the inbox' do
+    sign_in_as(@user)
+    Notification.where(user: @user).delete_all
+    2.times { create(:notification, user: @user, unread: true) }
+    create(:notification, user: @user, unread: false)
+    create(:notification, user: @user, unread: true, archived: true)
+    create(:notification, unread: true)
+
+    get unread_count_notifications_path
+
+    assert_response :success
+    assert_equal({ 'count' => 2 }, JSON.parse(response.body))
+  end
+
+  test 'muting without ajax redirects back' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    Notification.expects(:mute).with { |scope| scope.to_a == [notification] }
+
+    post '/notifications/mute_selected', params: { id: [notification.id] }
+
+    assert_redirected_to root_path
+  end
+
+  test 'archiving without ajax shows a flash message' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    stub_request(:delete, /https:\/\/api\.github\.com\/notifications\/threads/)
+
+    post '/notifications/archive_selected', params: { id: [notification.id] }
+
+    assert_redirected_to root_path
+    assert notification.reload.archived?
+    assert_equal 'Archived.', flash[:toast]
+
+    follow_redirect!
+    assert_select '.toast-notice', text: 'Archived.'
+    assert_select '.header-flash-messages', count: 0
+  end
+
+  test 'archiving without ajax offers an undo link when background jobs are enabled' do
+    stub_background_jobs_enabled
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+
+    post '/notifications/archive_selected', params: { id: [notification.id] }
+
+    assert_redirected_to root_path
+    undo_action = @user.notification_undo_actions.last
+    follow_redirect!
+    assert_select ".toast-notice a[data-method='post'][href='/notifications/undo_archive?token=#{undo_action.token}']", text: 'Undo'
+  end
+
+  test 'deletes the selected notifications' do
+    sign_in_as(@user)
+    deleted = create(:notification, user: @user, archived: true)
+    kept = create(:notification, user: @user, archived: true)
+    other_users = create(:notification, archived: true)
+
+    post '/notifications/delete_selected', params: { id: [deleted.id, other_users.id] }, xhr: true
+
+    assert_response :ok
+    refute Notification.exists?(deleted.id)
+    assert Notification.exists?(kept.id)
+    assert Notification.exists?(other_users.id)
+  end
+
+  test 'deletes every notification in the current view when all are selected' do
+    sign_in_as(@user)
+    Notification.where(user: @user).delete_all
+    archived = create_list(:notification, 3, user: @user, archived: true)
+    inbox = create(:notification, user: @user, archived: false)
+    other_users = create(:notification, archived: true)
+
+    post '/notifications/delete_selected', params: { archive: true, id: ['all'] }, xhr: true
+
+    assert_response :ok
+    assert_empty Notification.where(id: archived.map(&:id))
+    assert Notification.exists?(inbox.id)
+    assert Notification.exists?(other_users.id)
+  end
+
+  test 'deleting without ajax redirects back' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user, archived: true)
+
+    post '/notifications/delete_selected', params: { id: [notification.id] }
+
+    assert_redirected_to root_path
+    refute Notification.exists?(notification.id)
+  end
+
+  test 'syncing redirects back to the page it was started from' do
+    sign_in_as(@user)
+
+    post '/notifications/sync', headers: { 'HTTP_REFERER' => 'http://www.example.com/?archive=true' }
+
+    assert_redirected_to 'http://www.example.com/?archive=true'
+  end
+
   test 'gracefully handles page number 0' do
     sign_in_as(@user)
     notification = create(:notification, user: @user)
 
     get '/?page=0'
     assert_response :success
+  end
+
+  test 'renders a duplicated label once in the list' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    subject = create(:subject, url: notification.subject_url)
+    2.times { create(:label, name: 'question', subject: subject, github_id: 2) }
+
+    get '/'
+    assert_response :success
+    assert_select "#notification-#{notification.id} a.badge", text: 'question', count: 1
+  end
+
+  test 'renders a duplicated label once in the thread view' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    subject = create(:subject, url: notification.subject_url)
+    2.times { create(:label, name: 'question', subject: subject, github_id: 2) }
+
+    Notification.any_instance.stubs(:display?).returns(true)
+
+    get notification_path(notification)
+    assert_response :success
+    assert_select '#thread-subject .labels a.badge', text: 'question', count: 1
+  end
+
+  test 'thread view hides subject body when display? is false' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    create(:subject, url: notification.subject_url, body: 'secret private content')
+
+    Notification.any_instance.stubs(:display?).returns(false)
+
+    get notification_path(notification)
+    assert_response :success
+    refute_includes response.body, 'secret private content'
+    assert_select '.discussion-thread', false
+  end
+
+  test 'thread view shows subject body when display? is true' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    create(:subject, url: notification.subject_url, body: 'visible content')
+
+    Notification.any_instance.stubs(:display?).returns(true)
+
+    get notification_path(notification)
+    assert_response :success
+    assert_includes response.body, 'visible content'
+  end
+
+  test 'thread view shows upgrade prompt when display? is false and subject exists' do
+    Octobox.stubs(:io?).returns(true)
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    create(:subject, url: notification.subject_url, body: 'paywalled content')
+
+    Notification.any_instance.stubs(:display?).returns(false)
+
+    get notification_path(notification)
+    assert_response :success
+    refute_includes response.body, 'paywalled content'
+    assert_select 'a[href=?]', pricing_path
+  end
+
+  test 'thread subject shows when the issue was opened' do
+    travel_to Time.zone.parse('2026-09-05 12:00:00 UTC') do
+      sign_in_as(@user)
+      subject = create(:subject, author: 'aspiers', created_at: 8.months.ago)
+      notification = create(
+        :notification,
+        user: @user,
+        subject: subject,
+        repository_full_name: 'EpicenterHQ/epicenter',
+        updated_at: 1.day.ago
+      )
+
+      get notification_path(notification)
+
+      assert_response :success
+      page_text = Nokogiri::HTML(response.body).text.squish
+      assert_includes page_text, 'aspiers opened this issue on EpicenterHQ/epicenter 8 months ago'
+      refute_includes page_text, 'aspiers opened this issue on EpicenterHQ/epicenter 1 day ago'
+    end
+  end
+
+  test 'thread subject shows the notification age for commits' do
+    travel_to Time.zone.parse('2026-09-05 12:00:00 UTC') do
+      sign_in_as(@user)
+      subject = create(:subject, author: 'aspiers', created_at: 8.months.ago)
+      notification = create(
+        :notification,
+        user: @user,
+        subject: subject,
+        subject_type: 'Commit',
+        updated_at: 1.day.ago
+      )
+
+      get notification_path(notification)
+
+      assert_response :success
+      page_text = Nokogiri::HTML(response.body).text.squish
+      assert_includes page_text, 'on octobox/octobox 1 day ago'
+      refute_includes page_text, 'on octobox/octobox 8 months ago'
+    end
+  end
+
+  test 'thread subject shows the notification age when subject data is unavailable' do
+    travel_to Time.zone.parse('2026-09-05 12:00:00 UTC') do
+      sign_in_as(@user)
+      notification = create(:notification, user: @user, updated_at: 1.day.ago)
+
+      get notification_path(notification)
+
+      assert_response :success
+      page_text = Nokogiri::HTML(response.body).text.squish
+      assert_includes page_text, 'on octobox/octobox 1 day ago'
+    end
+  end
+
+  test 'thread subject hides author, labels, and creation time when display? is false' do
+    travel_to Time.zone.parse('2026-09-05 12:00:00 UTC') do
+      sign_in_as(@user)
+      notification = create(:notification, user: @user, updated_at: 1.day.ago)
+      subject = create(:subject, url: notification.subject_url, author: 'secretauthor', created_at: 8.months.ago)
+      create(:label, subject: subject, name: 'secretlabel')
+
+      Notification.any_instance.stubs(:display?).returns(false)
+
+      get notification_path(notification)
+
+      assert_response :success
+      page_text = Nokogiri::HTML(response.body).text.squish
+      refute_includes page_text, 'secretauthor'
+      refute_includes page_text, 'secretlabel'
+      assert_includes page_text, 'on octobox/octobox 1 day ago'
+      refute_includes page_text, 'on octobox/octobox 8 months ago'
+    end
+  end
+
+  test 'show with a label filter does not raise on pluck' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    subject = create(:subject, url: notification.subject_url)
+    create(:label, subject: subject, name: 'bug')
+
+    get notification_path(notification, q: 'label:bug')
+    assert_response :success
+  end
+
+  test 'show with a label filter and subject sort does not raise on pluck' do
+    sign_in_as(@user)
+    notification = create(:notification, user: @user)
+    subject = create(:subject, url: notification.subject_url)
+    create(:label, subject: subject, name: 'bug')
+
+    get notification_path(notification, q: 'label:bug sort:subject')
+    assert_response :success
+  end
+
+  def select_all_counts
+    button = css_select('button.select_all').first
+    assert button, 'expected a select_all button'
+    [button.css('span.bold').text.strip.to_i, button.css('span:not(.bold)').text.strip.to_i]
+  end
+
+  test 'select all button shows the number of rows on the last page' do
+    sign_in_as(@user)
+    Notification.destroy_all
+    45.times { create(:notification, user: @user) }
+
+    get '/', params: { per_page: 20, page: 3 }
+
+    assert_response :success
+    assert_equal 5, css_select('tr.notification').size
+    assert_equal [5, 45], select_all_counts
+  end
+
+  test 'select all button shows per_page on a full page' do
+    sign_in_as(@user)
+    Notification.destroy_all
+    45.times { create(:notification, user: @user) }
+
+    get '/', params: { per_page: 20, page: 1 }
+
+    assert_response :success
+    assert_equal [20, 45], select_all_counts
+  end
+
+  test 'keeps pagination per_page in json on the last page' do
+    sign_in_as(@user)
+    Notification.destroy_all
+    45.times { create(:notification, user: @user) }
+
+    get notifications_path(format: :json, per_page: 20, page: 3)
+
+    assert_response :success
+    json = Oj.load(response.body)
+    assert_equal 3, json["pagination"]["page"]
+    assert_equal 20, json["pagination"]["per_page"]
+  end
+
+  def synced_release_notification(author: nil)
+    remote_subject = Oj.load(file_fixture('release.json').read)
+    remote_subject['author'] = { 'login' => author } if author
+    Subject.sync(remote_subject)
+    create(:notification, user: @user, subject_type: 'Release',
+           subject_url: remote_subject['url'], subject_title: remote_subject['name'])
+  end
+
+  test 'thread view links the author of a synced release' do
+    sign_in_as(@user)
+    notification = synced_release_notification
+
+    get notification_path(notification)
+
+    assert_response :success
+    assert_includes response.body, 'https://github.com/jules2689.png?s=30'
+    assert_select '#thread-subject a', text: 'jules2689'
+    assert_select 'a[href=?]', 'https://github.com/jules2689', text: 'jules2689'
+    refute_includes response.body, 'https://github.com/.png'
+    refute_includes response.body, '>https://github.com/<'
+  end
+
+  test 'thread view links a bot release author to the app' do
+    sign_in_as(@user)
+    notification = synced_release_notification(author: 'github-actions[bot]')
+
+    get notification_path(notification)
+
+    assert_response :success
+    assert_includes response.body, 'https://github.com/github-actions.png?s=30'
+    assert_select 'a[href=?]', 'https://github.com/apps/github-actions', text: 'github-actions[bot]'
+  end
+
+  test 'api exposes the author of a synced release' do
+    sign_in_as(@user)
+    synced_release_notification
+
+    get notifications_path(format: :json)
+
+    json = Oj.load(response.body)
+    release = json['notifications'].find { |n| n['subject']['type'] == 'Release' }
+    assert_equal 'jules2689', release['subject']['author']
   end
 end

@@ -31,6 +31,27 @@ class NotificationTest < ActiveSupport::TestCase
     assert notification.archived?
   end
 
+  test 'archive with boolean false unarchives' do
+    user = create(:user)
+    notification = create(:notification, user: user, archived: true)
+    Notification.archive(user.notifications, false)
+    refute notification.reload.archived?
+  end
+
+  test 'archive with nil defaults to archiving' do
+    user = create(:user)
+    notification = create(:notification, user: user, archived: false)
+    Notification.archive(user.notifications, nil)
+    assert notification.reload.archived?
+  end
+
+  test 'archive with empty string defaults to archiving' do
+    user = create(:user)
+    notification = create(:notification, user: user, archived: false)
+    Notification.archive(user.notifications, '')
+    assert notification.reload.archived?
+  end
+
   test '#mute mutes multiple notifications' do
     user = create(:user)
 
@@ -186,7 +207,9 @@ class NotificationTest < ActiveSupport::TestCase
     notification = create(:morty_updated, updated_at: (notification_updated_at - 1.minute), subject_url: url)
     notification.update_from_api_response(api_response)
 
-    refute_requested :get, subject.url
+    refute_requested :get, subject.url, headers: {
+      'Authorization' => "token #{notification.user.access_token}"
+    }
   end
 
   test 'update_from_api_response updates the subject if the subject was not recently updated' do
@@ -195,16 +218,18 @@ class NotificationTest < ActiveSupport::TestCase
     stub_repository_request
     url = 'https://api.github.com/repos/octobox/octobox/issues/560'
     response = { status: 200, body: file_fixture('open_issue.json'), headers: { 'Content-Type' => 'application/json' } }
-    stub_request(:get, url).and_return(response)
 
     api_response = notifications_from_fixture('morty_notifications.json').second
     notification_updated_at = Time.parse(api_response.updated_at)
     create(:morty)
-    subject = create(:subject, url: url, updated_at: (notification_updated_at - 5.seconds))
+    create(:subject, url: url, updated_at: (notification_updated_at - 5.seconds))
     notification = create(:morty_updated, updated_at: (notification_updated_at - 1.minute), subject_url: url)
+    subject_request = stub_request(:get, url).with(headers: {
+      'Authorization' => "token #{notification.user.access_token}"
+    }).and_return(response)
     notification.update_from_api_response(api_response)
 
-    assert_requested :get, subject.url
+    assert_requested subject_request
   end
 
   test 'update_from_api_response updates the subject with no author available' do
@@ -431,5 +456,29 @@ class NotificationTest < ActiveSupport::TestCase
     notification2 = create(:notification, subject: subject)
     notification.destroy
     refute Subject.where(id: subject.id).empty?
+  end
+
+  test 'facet counts are empty for a scope with no notifications' do
+    assert_equal({ subject_type: {}, unread: {}, reason: {}, repository_full_name: {} }, Notification.none.attribute_facet_counts)
+    assert_equal({ state: {}, status: {}, draft: 0, bot: 0, assigned: 0, unlabelled: 0 }, Notification.where(id: nil).subject_facet_counts('andrew'))
+  end
+
+  test 'subject_facet_counts quotes the login it matches assignees against' do
+    subject = create(:subject, assignees: ":o'brien:")
+    create(:notification, subject_url: subject.url, subject_type: 'Issue')
+
+    assert_equal 1, Notification.all.subject_facet_counts("o'brien")[:assigned]
+    assert_equal 0, Notification.all.subject_facet_counts('brien')[:assigned]
+  end
+
+  test 'subject_facet_counts counts a notification once when its subject has several labels' do
+    subject = create(:subject, draft: true)
+    3.times { |n| create(:label, subject: subject, name: "label-#{n}") }
+    create(:notification, subject_url: subject.url, subject_type: 'Issue')
+
+    counts = Notification.includes(subject: :labels).subject_facet_counts('andrew')
+    assert_equal({ 'open' => 1 }, counts[:state])
+    assert_equal 1, counts[:draft]
+    assert_equal 0, counts[:unlabelled]
   end
 end

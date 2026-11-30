@@ -77,7 +77,7 @@
 }
 
 .card-header{
-  background: var(--bs-tertiary-bg);
+  background: var(--bs-card-cap-bg);
   &.sticky-top{
     padding: 6px 8px;
     border-radius: 0;
@@ -110,6 +110,10 @@
 
 .hidden-button {
   display: none;
+}
+
+.select_all.active .octicon {
+  fill: currentColor;
 }
 
 .settings-sha {

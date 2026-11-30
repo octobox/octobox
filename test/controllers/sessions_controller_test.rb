@@ -42,11 +42,41 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
   end
 
+  test 'POST #create redirects to a relative omniauth origin' do
+    OmniAuth.config.mock_auth[:github].uid = @user.github_id
+    OmniAuth.config.before_callback_phase { |env| env['omniauth.origin'] = '/settings' }
+
+    post '/auth/github/callback'
+    assert_redirected_to '/settings'
+  ensure
+    OmniAuth.config.before_callback_phase = nil
+  end
+
+  test 'POST #create ignores an absolute omniauth origin' do
+    OmniAuth.config.mock_auth[:github].uid = @user.github_id
+    OmniAuth.config.before_callback_phase { |env| env['omniauth.origin'] = 'https://evil.com' }
+
+    post '/auth/github/callback'
+    assert_redirected_to root_path
+  ensure
+    OmniAuth.config.before_callback_phase = nil
+  end
+
+  test 'POST #create ignores a protocol-relative omniauth origin' do
+    OmniAuth.config.mock_auth[:github].uid = @user.github_id
+    OmniAuth.config.before_callback_phase { |env| env['omniauth.origin'] = '//evil.com' }
+
+    post '/auth/github/callback'
+    assert_redirected_to root_path
+  ensure
+    OmniAuth.config.before_callback_phase = nil
+  end
+
   test 'POST #create forces the user to sync their notifications if they have synced before' do
     OmniAuth.config.mock_auth[:github].uid = @user.github_id
 
     post '/auth/github/callback'
-    assert_equal 1, SyncNotificationsWorker.jobs.size
+    assert_sidekiq_job_enqueued(SyncNotificationsWorker, @user.id)
   end
 
   test 'POST #create redirects to the root_path with an error message if they are not an org member' do
@@ -106,6 +136,20 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get '/logout'
     assert_redirected_to '/'
     assert_empty cookies['user_id']
+  end
+
+  test 'the login cookie expires after 30 days' do
+    sign_in_as(@user)
+
+    travel 29.days do
+      get '/settings'
+      assert_response :success
+    end
+
+    travel 31.days do
+      get '/settings'
+      assert_redirected_to root_path
+    end
   end
 
   test 'GET #failure redirects to / and sets a flash message' do

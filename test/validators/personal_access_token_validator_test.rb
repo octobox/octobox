@@ -26,7 +26,7 @@ class PersonalAccessTokenValidatorTest < ActiveSupport::TestCase
   end
 
   test 'does not allow invalid credentials' do
-    Octokit::Client.any_instance.stubs(:validate_credentials).returns(false)
+    Octokit::Client.any_instance.stubs(:user).raises(Octokit::Unauthorized).then.returns(stub(id: @user.github_id))
     stub_user_request(user: @user)
     assert_error_present(@user, PersonalAccessTokenValidator::ERRORS[:invalid_token])
   end

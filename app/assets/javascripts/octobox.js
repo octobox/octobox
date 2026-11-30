@@ -21,7 +21,17 @@ var Octobox = (function() {
       method: 'POST',
       body: formData,
       headers: { 'X-CSRF-Token': getCsrfToken(), 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(function(response) {
+      // A 401 means the page's CSRF token no longer matches the session
+      if (response.status === 401) window.location.reload();
+      return response;
     });
+  };
+
+  var responseJson = function(response) {
+    var contentType = response.headers.get('content-type') || '';
+    if (contentType.indexOf('json') === -1) return Promise.resolve({});
+    return response.json();
   };
 
   var maybeConfirm = function(message){
@@ -32,15 +42,23 @@ var Octobox = (function() {
     }
   }
 
+  // First press selects the page, a second extends it to every page, a third clears
   var checkSelectAll = function() {
-    if(DOM.selectAll) {
+    if(!DOM.selectAll) return;
+    var button = document.querySelector("button.select_all");
+    if (DOM.selectAll.checked && button && !button.classList.contains("all_selected")) {
+      setAllSelected(true);
+    } else {
       DOM.selectAll.click();
     }
   };
 
   var updatePinnedSearchCounts = function(pinned_search) {
     fetch(pinned_search.dataset.url)
-      .then(response => response.json())
+      .then(response => {
+        if (!response.ok) throw new Error('Request failed');
+        return response.json();
+      })
       .then(data => {
         pinned_search.innerHTML = data.count;
       })
@@ -67,8 +85,14 @@ var Octobox = (function() {
 
   var updateFavicon = function () {
     fetch("/notifications/unread_count")
-      .then(response => response.json())
-      .then(data => setFavicon(data.count));
+      .then(response => {
+        if (!response.ok) throw new Error('Request failed');
+        return response.json();
+      })
+      .then(data => setFavicon(data.count))
+      .catch(() => {
+        // favicon is cosmetic; keep the current count/title on error
+      });
   };
 
   var setFavicon = function(count) {
@@ -177,10 +201,16 @@ var Octobox = (function() {
     window.current_id = undefined;
 
     document.addEventListener('keydown', function(e) {
-      // disable shortcuts for the search and comment
+      // disable shortcuts while typing or using button-like controls
       var helpBox = document.getElementById("help-box");
-      if (helpBox && !["search-box","comment_body"].includes(e.target.id) && !e.ctrlKey && !e.metaKey) {
-        var shortcutFunction = (!e.shiftKey ? shortcuts : shiftShortcuts)[e.which] ;
+      var typing = e.target.matches("input, textarea, select") || e.target.isContentEditable;
+      var button = e.target.closest("button, [role='button']");
+      var buttonActivation = button && [13, 32].includes(e.which);
+      if (helpBox && !typing && !buttonActivation && !e.metaKey) {
+        var shortcutMap = (!e.ctrlKey && !e.altKey)
+          ? (e.shiftKey ? shiftShortcuts : shortcuts)
+          : {};
+        var shortcutFunction = shortcutMap[e.which];
         if (shortcutFunction) { shortcutFunction(e) }
         return;
       }
@@ -313,22 +343,41 @@ var Octobox = (function() {
     postRequest("/notifications/archive_selected" + location.search, formData)
     .then(response => {
       if (response.ok) {
-        resetCursorAfterRowsRemoved(ids);
-        updateFavicon();
+        return responseJson(response).catch(() => ({}));
       } else {
         throw new Error('Request failed');
       }
+    })
+    .then(data => {
+      if (data.undo_url) {
+        // The list reloads below, so show the notice once the new page renders
+        pendingNotice = {
+          message: data.message + " <a href='" + data.undo_url + "' data-method='post'>Undo</a>"
+        };
+      }
+      resetCursorAfterRowsRemoved(ids);
+      updateFavicon();
     })
     .catch(() => {
       notify("Could not archive notification(s)", "danger");
     });
   }
 
+  var setAllSelected = function(selected) {
+    var button = document.querySelector("button.select_all");
+    if (!button) return;
+    button.classList.toggle("all_selected", selected);
+    button.classList.toggle("active", selected);
+    var spans = button.querySelectorAll("span");
+    if (spans.length === 2) {
+      spans[0].classList.toggle("bold", !selected);
+      spans[1].classList.toggle("bold", selected);
+    }
+  };
+
   var toggleSelectAll = function() {
-    document.querySelectorAll("button.select_all > span").forEach(function(span) {
-      span.classList.toggle("bold");
-    });
-    document.querySelector("button.select_all").classList.toggle("all_selected");
+    var button = document.querySelector("button.select_all");
+    if (button) setAllSelected(!button.classList.contains("all_selected"));
   };
 
   var refreshOnSync = function() {
@@ -338,8 +387,17 @@ var Octobox = (function() {
     }
 
     fetch("/notifications/syncing.json")
-    .then(response => response.json())
+    .then(response => {
+      if (response.status === 423) {
+        setTimeout(refreshOnSync, 2000);
+        return null;
+      }
+
+      return response.json();
+    })
     .then(data => {
+      if (data == null) return;
+
       if (data["error"] != null) {
         var icon = document.querySelector(".sync .octicon");
         if (icon) icon.classList.remove("spinning");
@@ -358,8 +416,13 @@ var Octobox = (function() {
 
     if(asyncSyncLink) {
       fetch("/notifications/sync.json")
-        .then(response => response.json())
-        .then(data => refreshOnSync(data))
+        .then(response => {
+          if (!response.ok) {
+            throw new Error("Request failed");
+          }
+
+          refreshOnSync();
+        })
         .catch(error => {
           console.error('Sync failed:', error);
           notify("Sync failed", "danger");
@@ -374,7 +437,7 @@ var Octobox = (function() {
 
       if(syncLink) {
         setTimeout(() => {
-          window.location.href = syncLink.getAttribute("href");
+          Turbolinks.visit(syncLink.getAttribute("href"));
         }, 10);
       }
     }
@@ -415,56 +478,23 @@ var Octobox = (function() {
     if (td) td.classList.add("current", "js-current");
   };
 
-  var initShiftClickCheckboxes = function() {
-    // Remove any existing listeners to avoid duplicates
-    document.querySelectorAll(".notification-checkbox .form-check").forEach(el => {
-      el.replaceWith(el.cloneNode(true));
-    });
+  document.addEventListener('click', function(event) {
+    var checkbox = event.target;
+    if (!checkbox.matches('.notification-checkbox input[type="checkbox"]')) return;
 
-    // handle shift+click multiple check
-    var notificationCheckboxes = Array.from(document.querySelectorAll(".notification-checkbox .form-check input"));
-
-    var checkboxContainers = document.querySelectorAll(".notification-checkbox .form-check");
-
-    checkboxContainers.forEach(checkboxContainer => {
-      checkboxContainer.addEventListener('click', function(e) {
-        e.preventDefault();
-        window.getSelection().removeAllRanges(); // remove all text selected
-
-        var checkbox = this.querySelector("input");
-        if (!checkbox) return;
-
-        if(!lastCheckedNotification) {
-          // No notifications selected
-          lastCheckedNotification = checkbox;
-          checkbox.checked = !checkbox.checked;
-          checkbox.dispatchEvent(new Event('change'));
-          Octobox.changeArchive();
-          return;
-        }
-
-        if(e.shiftKey) {
-          var start = notificationCheckboxes.indexOf(checkbox);
-          var end = notificationCheckboxes.indexOf(lastCheckedNotification);
-          var minIndex = Math.min(start, end);
-          var maxIndex = Math.max(start, end);
-
-          for (var i = minIndex; i <= maxIndex; i++) {
-            notificationCheckboxes[i].checked = lastCheckedNotification.checked;
-            notificationCheckboxes[i].dispatchEvent(new Event('change'));
-          }
-          lastCheckedNotification = checkbox;
-          Octobox.changeArchive();
-          return;
-        }
-
-        lastCheckedNotification = checkbox;
-        checkbox.checked = !checkbox.checked;
-        checkbox.dispatchEvent(new Event('change'));
-        Octobox.changeArchive();
-      });
-    });
-  };
+    if (event.shiftKey && lastCheckedNotification) {
+      var boxes = Array.from(checkbox.closest('table').querySelectorAll('.notification-checkbox input'));
+      var start = boxes.indexOf(lastCheckedNotification);
+      var end = boxes.indexOf(checkbox);
+      if (start !== -1) {
+        var checked = lastCheckedNotification.checked;
+        boxes.slice(Math.min(start, end), Math.max(start, end) + 1).forEach(function(box) {
+          box.checked = checked;
+        });
+      }
+    }
+    lastCheckedNotification = checkbox;
+  });
 
   var toggleStarClick = function(row) {
     star(row.dataset.id)
@@ -515,12 +545,9 @@ var Octobox = (function() {
     toggleStar(svg, newActiveState);
     toggleStar(threadStar, newActiveState);
 
-    fetch("/notifications/" + id + "/star", {
-      method: 'POST',
-      headers: {
-        'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-Token': getCsrfToken()
-      }
+    postRequest("/notifications/" + id + "/star")
+    .then(response => {
+      if (!response.ok) throw new Error('Request failed');
     })
     .catch(() => {
       // Revert to original state on failure
@@ -564,9 +591,11 @@ var Octobox = (function() {
           selectAllBtn.style.visibility = "hidden";
           selectAllBtn.setAttribute("disabled", "disabled");
         }
+        setAllSelected(false);
       }
     } else {
       // No rows selected - hide all buttons
+      setAllSelected(false);
       if (DOM.selectAll) {
         DOM.selectAll.checked = false;
         DOM.selectAll.indeterminate = false;
@@ -608,9 +637,9 @@ var Octobox = (function() {
     if (flexMain) flexMain.classList.remove("show-thread");
   };
 
-  var toggleOffCanvas = function() {
-    var flexContent = document.querySelector(".flex-content");
-    if (flexContent) flexContent.classList.toggle("active");
+  var toggleOffCanvas = function(button) {
+    var expanded = button.closest(".flex-content").classList.toggle("active");
+    button.setAttribute("aria-expanded", expanded);
   };
 
   function markRead(id) {
@@ -639,14 +668,15 @@ var Octobox = (function() {
     setViewportHeight();
     window.addEventListener('resize', setViewportHeight);
 
-    // Initialize checkbox functionality - always needed
-    initShiftClickCheckboxes();
+    document.querySelectorAll(".toast-notice").forEach(expireToast);
+    showPendingNotice();
 
     if (document.getElementById("help-box")){
       enableKeyboardShortcuts();
       var unreadCount = document.querySelector('.js-unread-count');
       setFavicon(unreadCount ? parseInt(unreadCount.dataset.count, 10) || 0 : 0);
       recoverPreviousCursorPosition();
+      restoreListScrollPosition();
       setAutoSyncTimer();
     }
 
@@ -751,35 +781,6 @@ var Octobox = (function() {
     return false;
   }
 
-  var expandComments = function(e) {
-    e.preventDefault();
-    var link = e.target.closest('.expand-comments');
-    if (!link) return;
-    var href = link.getAttribute('href');
-
-    history.pushState({thread: href}, 'Octobox', href);
-
-    var moreComments = document.getElementById('more-comments');
-    var loading = document.getElementById('loading');
-    if (moreComments && loading) moreComments.innerHTML = loading.innerHTML;
-
-    fetch(href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-      .then(response => {
-        var contentType = response.headers.get('content-type') || '';
-        return contentType.includes('json') ? response.json() : response.text();
-      })
-      .then(data => {
-        if (typeof data === 'object' && data.error) {
-          notify(data.error, "danger");
-        } else {
-          var moreComments = document.getElementById('more-comments');
-          if (moreComments) moreComments.innerHTML = data;
-        }
-      });
-
-    return false;
-  }
-
   // private methods
 
   var getDisplayedRows = function() {
@@ -824,13 +825,13 @@ var Octobox = (function() {
   };
 
   var nextPage = function() {
-    var nextBtn = document.querySelector(".page-item:last-child .page-link[rel=next]");
-    if (nextBtn) window.location.href = nextBtn.getAttribute('href');
+    var nextBtn = document.querySelector(".page-item.next .page-link[href]");
+    if (nextBtn) Turbolinks.visit(nextBtn.getAttribute('href'));
   }
 
   var prevPage = function() {
-    var prevBtn = document.querySelector(".page-item:first-child .page-link[rel=prev]");
-    if (prevBtn) window.location.href = prevBtn.getAttribute('href');
+    var prevBtn = document.querySelector(".page-item.prev .page-link[href]");
+    if (prevBtn) Turbolinks.visit(prevBtn.getAttribute('href'));
   }
 
   var markCurrent = function() {
@@ -845,7 +846,22 @@ var Octobox = (function() {
     }
   };
 
+  var rememberListScrollPosition = function() {
+    var table = document.querySelector(".js-table-notifications");
+    var list = document.querySelector(".flex-main");
+    pendingListScrollTop = table && list ? list.scrollTop : null;
+  };
+
+  var restoreListScrollPosition = function() {
+    if (pendingListScrollTop === null) return;
+    var table = document.querySelector(".js-table-notifications");
+    var list = document.querySelector(".flex-main");
+    if (table && list) list.scrollTop = pendingListScrollTop;
+    pendingListScrollTop = null;
+  };
+
   var resetCursorAfterRowsRemoved = function(ids) {
+    rememberListScrollPosition();
     var current = getCurrentRow();
     if (!current) {
       Turbolinks.visit("/" + location.search);
@@ -899,6 +915,46 @@ var Octobox = (function() {
     }
   };
 
+  var pendingNotice = null;
+  var pendingListScrollTop = null;
+
+  var showPendingNotice = function() {
+    if (!pendingNotice || document.documentElement.hasAttribute("data-turbolinks-preview")) return;
+    showToast(pendingNotice.message);
+    pendingNotice = null;
+  };
+
+  // A small notice in the corner that does not move the page
+  var showToast = function(message) {
+    document.querySelectorAll(".toast-notice").forEach(el => el.remove());
+    var toast = document.createElement("div");
+    toast.className = "toast-notice";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("data-turbolinks-temporary", "");
+    toast.innerHTML = message;
+    document.body.appendChild(toast);
+    expireToast(toast);
+  };
+
+  var expireToast = function(toast) {
+    setTimeout(function() { toast.remove(); }, 10000);
+  };
+
+  var scrollThread = function(e, pageFraction) {
+    var flexMain = document.querySelector(".flex-main");
+    var helpBox = document.getElementById("help-box");
+    if (!DOM.thread || !flexMain || !flexMain.classList.contains("show-thread")) return;
+    if (helpBox && helpBox.classList.contains("show")) return;
+
+    e.preventDefault();
+    DOM.thread.scrollBy(0, DOM.thread.clientHeight * pageFraction);
+  };
+
+  var scrollThreadPageDown = function(e) { scrollThread(e, 1); };
+  var scrollThreadPageUp = function(e) { scrollThread(e, -1); };
+  var scrollThreadHalfPageDown = function(e) { scrollThread(e, 0.5); };
+  var scrollThreadHalfPageUp = function(e) { scrollThread(e, -0.5); };
+
   var notify = function(message, type) {
     document.querySelectorAll(".header-flash-messages").forEach(el => el.remove());
     var alert_html = [
@@ -939,24 +995,21 @@ var Octobox = (function() {
   var scrollToCursor = function() {
     var current = document.querySelector("td.js-current");
     if (!current) return;
-    var table = document.querySelector(".js-table-notifications");
-    if (!table) return;
-    var menu = document.querySelector(".js-octobox-menu");
-    if (!menu) return;
+    var row = current.closest("tr");
+    var list = current.closest(".flex-main") || document.querySelector(".flex-main");
+    if (!row || !list) return;
 
-    var table_offset = table.offsetTop;
-    var cursor_offset = current.getBoundingClientRect().top + window.pageYOffset;
-    var cursor_relative_offset = current.offsetTop;
-    var cursor_height = current.offsetHeight;
-    var menu_height = menu.offsetHeight;
-    var scroll_top = window.pageYOffset;
-    var window_height = window.innerHeight;
+    // The list header is sticky, so the row must stay below it to remain visible.
+    var header = list.querySelector(".card-header.sticky-top");
+    var list_rect = list.getBoundingClientRect();
+    var row_rect = row.getBoundingClientRect();
+    var visible_top = header ? header.getBoundingClientRect().bottom : list_rect.top;
+    var visible_bottom = list_rect.bottom;
 
-    if ( cursor_offset < menu_height + scroll_top ) {
-      window.scrollTo(0, table_offset + cursor_relative_offset - cursor_height);
-    }
-    if ( cursor_offset > scroll_top + window_height - cursor_height ) {
-      window.scrollTo(0, cursor_offset - window_height + 2*cursor_height);
+    if (row_rect.top < visible_top) {
+      list.scrollTop -= visible_top - row_rect.top;
+    } else if (row_rect.bottom > visible_bottom) {
+      list.scrollTop += row_rect.bottom - visible_bottom;
     }
   };
 
@@ -982,23 +1035,39 @@ var Octobox = (function() {
 
   // keyboard shortcuts when shift key is pressed
   var shiftShortcuts = {
-    191: openModal,        // ?
+    33: scrollThreadHalfPageUp,   // Shift-PageUp
+    34: scrollThreadHalfPageDown, // Shift-PageDown
+    191: openModal,               // ?
   }
+
+  // Arrow keys would otherwise also scroll the page
+  var arrowShortcut = function(fn) {
+    return function(e) {
+      e.preventDefault();
+      fn(e);
+    };
+  };
 
   var shortcuts = {
     65:  checkSelectAll,   // a
     68:  markReadSelected, // d
     74:  cursorDown,       // j
     75:  cursorUp,         // k
+    40:  arrowShortcut(cursorDown),       // down arrow
+    38:  arrowShortcut(cursorUp),         // up arrow
     78:  nextPage,         // n
     80:  prevPage,         // p
+    37:  arrowShortcut(prevPage),         // left arrow
+    39:  arrowShortcut(nextPage),         // right arrow
     83:  toggleStar,       // s
     88:  markCurrent,      // x
     89:  toggleArchive,    // y
     69:  toggleArchive,    // e
     77:  muteSelected,     // m
-    13:  openCurrentLink,  // Enter
-    79:  openCurrentLink,  // o
+    8:   scrollThreadPageUp,   // Backspace
+    13:  openCurrentLink,      // Enter
+    32:  scrollThreadPageDown, // Space
+    79:  openCurrentLink,      // o
     191: focusSearchInput,  // /
     190: sync,             // .
     82:  sync,             // r
@@ -1031,7 +1100,6 @@ var Octobox = (function() {
     deleteSelected: deleteSelected,
     deleteThread: deleteThread,
     viewThread: viewThread,
-    expandComments: expandComments,
     updateAllPinnedSearchCounts: updateAllPinnedSearchCounts
   }
 })();

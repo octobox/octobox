@@ -40,7 +40,17 @@ document.addEventListener('click', function(e) {
 
 document.addEventListener('mouseup', SearchSuggestion.unblur);
 
-// Checkbox handling is now done in initShiftClickCheckboxes
+document.addEventListener('click', function(e) {
+  var link = e.target.closest('.js-enable-extension');
+  if (!link) return;
+  e.preventDefault();
+  document.dispatchEvent(new CustomEvent('octobox:enable', {
+    detail: {
+      api_token: link.dataset.apiToken,
+      return_to: link.dataset.returnTo
+    }
+  }));
+});
 
 document.addEventListener('change', function(e) {
   if(e.target.matches('.js-select_all')) {
@@ -147,8 +157,9 @@ document.addEventListener('click', function(event) {
 });
 
 document.addEventListener('click', function(event) {
-  if(event.target.matches('[data-bs-toggle="offcanvas"]')) {
-    Octobox.toggleOffCanvas();
+  var button = event.target.closest('[data-sidebar-toggle]');
+  if (button) {
+    Octobox.toggleOffCanvas(button);
   }
 });
 
@@ -190,11 +201,5 @@ document.addEventListener('click', function(e) {
 document.addEventListener('click', function(e) {
   if(e.target.matches('.thread-link') || e.target.closest('.thread-link')) {
     Octobox.viewThread(e);
-  }
-});
-
-document.addEventListener('click', function(e) {
-  if(e.target.matches('.expand-comments') || e.target.closest('.expand-comments')) {
-    Octobox.expandComments(e);
   }
 });

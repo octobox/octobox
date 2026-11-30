@@ -10,6 +10,9 @@ $notification-items: (
 );
 
 .table-notifications {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: transparent;
+
   td {
     padding: 0.6rem;
     &.notification-archived, .notification-repo{

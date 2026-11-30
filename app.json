@@ -40,5 +40,27 @@
     "heroku-postgresql",
     "heroku-redis",
     "scheduler"
+  ],
+  "cron": [
+    {
+      "command": "bundle exec rake opencollective:sync_supporters",
+      "schedule": "*/10 * * * *",
+      "concurrency_policy": "forbid"
+    },
+    {
+      "command": "bundle exec rake marketplace:sync_subscriptions",
+      "schedule": "0 * * * *",
+      "concurrency_policy": "forbid"
+    },
+    {
+      "command": "bundle exec rake tasks:sync_installations",
+      "schedule": "0 0 * * *",
+      "concurrency_policy": "forbid"
+    },
+    {
+      "command": "bundle exec rake tasks:cleanup_unique_jobs",
+      "schedule": "0 0 * * *",
+      "concurrency_policy": "forbid"
+    }
   ]
 }

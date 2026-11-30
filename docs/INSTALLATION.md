@@ -31,6 +31,7 @@ in your GitHub settings for Octobox to work.
 * [Running Octobox as a GitHub App](#running-octobox-as-a-github-app)
 * [Open links in the same tab](#open-links-in-the-same-tab)
 * [Live updates](#live-updates)
+* [Maintenance mode](#maintenance-mode)
 
 # Installation
 ## Deployment to Heroku
@@ -68,13 +69,13 @@ Protip: To generate a key, you can use `bin/rails secret | cut -c1-32`
 First things first, you'll need to fork and clone Octobox repository to
 your local machine.
 
-Secondly, you'll need to install Ruby 3.4.7. I recommend using the excellent [rbenv](https://github.com/rbenv/rbenv),
+Secondly, you'll need to install Ruby 4.0.10. I recommend using the excellent [rbenv](https://github.com/rbenv/rbenv),
 and [ruby-build](https://github.com/rbenv/ruby-build):
 
 ```bash
 brew install rbenv ruby-build
-rbenv install 3.4.7
-rbenv global 3.4.7
+rbenv install 4.0.10
+rbenv global 4.0.10
 ```
 
 Next, you'll need to make sure that you have PostgreSQL installed. This can be
@@ -136,7 +137,7 @@ First, [install Docker](https://docs.docker.com/engine/installation/). If you've
 
 If you're just giving Octobox a try, you can simply download the
 `docker-compose.yml` file from
-[here](https://raw.githubusercontent.com/octobox/octobox/master/docker-compose.yml), then run:
+[here](https://raw.githubusercontent.com/octobox/octobox/main/docker-compose.yml), then run:
 
 ```bash
 $ GITHUB_CLIENT_ID=yourclientid GITHUB_CLIENT_SECRET=yourclientsecret docker-compose up --build
@@ -233,6 +234,27 @@ requests to the application server.
 You may allow users to set an auto-refresh interval that will cause a periodic sync and page reload when they are viewing notifications.  To enable this simply set the environment variable `MINIMUM_REFRESH_INTERVAL` to any integer above 0.  `MINIMUM_REFRESH_INTERVAL` is the lowest number of minutes between auto-syncs that the server will allow.
 
 When enabled, user settings pages will have an 'Notification Refresh Interval' option.  This can be set to any value above `MINIMUM_REFRESH_INTERVAL`.
+
+## Webhook sync throttle
+
+When running as a GitHub App, an incoming webhook schedules a notification sync
+for each user involved in the subject that changed.  To stop a busy repository
+from scheduling a sync for every subscribed user on every event, a user who
+synced within the last 5 minutes is skipped.
+
+On a busy shared instance that throttle is worth having.  On a single-user
+instance it mostly discards webhooks: if a scheduled sync keeps `last_synced_at`
+fresh, webhooks arriving inside the window are dropped, and the update waits for
+the next poll instead.
+
+Set `WEBHOOK_SYNC_THROTTLE_SECONDS` to change the window.  It defaults to 300
+(5 minutes); lower it to let webhooks drive syncs promptly.  Overlapping syncs
+are already prevented by `SyncNotificationsWorker`'s `until_executed` lock, so a
+low value does not allow syncs to pile up.
+
+```
+WEBHOOK_SYNC_THROTTLE_SECONDS=30
+```
 
 ## Scheduling server-side notification syncs
 
@@ -397,7 +419,7 @@ Then create a new GitHub App, <https://github.com/settings/apps/new>, with the f
 - Setup URL: The domain plus `/auth/githubapp`, i.e. http://myoctoboxdomain.com/auth/githubapp
 - Redirect on update: ✔
 - Webhook URL: The domain plus `/hooks/github`, i.e. http://myoctoboxdomain.com/hooks/github
-- Webhook secret: generate a password and paste it in here and save for later
+- Webhook secret: generate a strong random secret, paste it here, and save it for the `GITHUB_WEBHOOK_SECRET` env var below. This is required for any deployment reachable from the public internet; without it, anyone can post forged events to `/hooks/github`.
 - Permissions:
   - Organization members: Read-only (only needed if your organization has private members)
   - Repository metadata: Read-only
@@ -412,9 +434,9 @@ Then add the following ENV variables to `.env` (or `heroku config:add` if you're
 - `GITHUB_APP_CLIENT_ID` - From the GitHub App "OAuth credentials" section labelled `Client ID`
 - `GITHUB_APP_CLIENT_SECRET` - From the GitHub App "OAuth credentials" section labelled `Client secret`
 - `GITHUB_APP_ID` - From the GitHub App "About" section labelled `ID`
-- `GITHUB_APP_SLUG`-  - From the GitHub App "About" section labelled `Public link`, the last section of the url, i.e https://github.com/apps/my-octobox -> `my-octobox`
-- `GITHUB_APP_JWT`- - In the GitHub App "Private keys" section, generate a private key, which will cause a `.pem` file to be downloaded to your computer. This environment variable must contain the contents of the `.pem` file with newlines preserved.
-- `GITHUB_WEBHOOK_SECRET` - The Webhook secret if you generated one earlier
+- `GITHUB_APP_SLUG` - From the GitHub App "About" section labelled `Public link`, the last section of the url, i.e https://github.com/apps/my-octobox -> `my-octobox`
+- `GITHUB_APP_JWT` - In the GitHub App "Private keys" section, generate a private key, which will cause a `.pem` file to be downloaded to your computer. This environment variable must contain the contents of the `.pem` file with newlines preserved.
+- `GITHUB_WEBHOOK_SECRET` - The webhook secret you generated above. Required for production deployments; Octobox will log a warning at boot if GitHub App mode is enabled without it.
 
 Then start the rails app and visit <https://github.com/apps/my-octobox/installations/new> to install it on the orgs/repos you wish, it should log you into Octobox on completion of the install.
 
@@ -435,3 +457,7 @@ You can set the `OPEN_IN_SAME_TAB` environment variable, which will force all no
 Octobox has an experimental feature where it can live-update notifications when they change using websockets. Only notifications you are currently viewing will be updated, no rows will be added or removed dynamically.
 
 To enable this set the environment variable `PUSH_NOTIFICATIONS` to `true` and ensure you have redis configured for your instance. Also, set `WEBSOCKET_ALLOWED_ORIGINS` to Octobox base URL, e.g. `http://localhost` (it can take multiple values, e.g. `http://localhost,https://localhost`).
+
+## Maintenance mode
+
+Set the environment variable `MAINTENANCE` to `true` to take Octobox offline without stopping it. Everyone is treated as signed out, API requests are rejected, and the home page shows a maintenance notice. Unset it to bring Octobox back.

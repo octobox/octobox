@@ -13,8 +13,11 @@ module ApplicationHelper
 
   def flash_messages
     return unless flash.any?
+    alerts = flash.to_hash.except('toast')
+    concat content_tag(:div, flash[:toast].html_safe, class: 'toast-notice', role: 'status', data: { turbolinks_temporary: true }) if flash[:toast]
+    return if alerts.empty?
     concat(content_tag(:div, class: "flex-header header-flash-messages") do
-      flash.each do |msg_type, message|
+      alerts.each do |msg_type, message|
         concat(content_tag(:div, message, class: "alert #{bootstrap_class_for(msg_type)} fade show") do
           concat content_tag(:button, '', class: 'btn-close', data: { 'bs-dismiss': 'alert' }, aria: { label: 'Close' })
           concat message.html_safe
@@ -52,8 +55,12 @@ module ApplicationHelper
     notification.user.try(:disable_confirmations?) ? nil : message
   end
 
+  SVG_FILES = Concurrent::Map.new
+
   def svg(name)
-    file_path = "#{Rails.root}/app/assets/images/#{name}.svg"
-    return File.read(file_path).html_safe if File.exist?(file_path)
+    SVG_FILES.compute_if_absent(name) do
+      file_path = "#{Rails.root}/app/assets/images/#{name}.svg"
+      File.read(file_path).html_safe.freeze if File.exist?(file_path)
+    end
   end
 end

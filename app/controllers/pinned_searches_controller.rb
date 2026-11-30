@@ -6,7 +6,7 @@ class PinnedSearchesController < ApplicationController
   def create
     @pinned_search = current_user.pinned_searches.build(pinned_search_params)
     if @pinned_search.save
-      redirect_to settings_path, notice: 'Search saved'
+      redirect_to settings_path, flash: { toast: 'Search saved' }
     else
       render :new
     end
@@ -19,16 +19,16 @@ class PinnedSearchesController < ApplicationController
   def update
     @pinned_search = current_user.pinned_searches.find(params[:id])
     if @pinned_search.update(pinned_search_params)
-      redirect_to settings_path, notice: 'Search updated'
+      redirect_to settings_path, flash: { toast: 'Search updated' }
     else
-      render :new
+      render :edit
     end
   end
 
   def destroy
     @pinned_search = current_user.pinned_searches.find(params[:id])
     @pinned_search.destroy
-    redirect_to settings_path, notice: 'Search deleted'
+    redirect_to settings_path, flash: { toast: 'Search deleted' }
   end
 
   def index

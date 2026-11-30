@@ -12,10 +12,10 @@ class SessionsController < ApplicationController
     user = User.find_by_auth_hash(auth_hash) || User.new
     user.assign_from_auth_hash(auth_hash, params[:provider])
 
-    cookies.permanent.signed[:user_id] = {value: user.id, httponly: true}
+    cookies.signed[:user_id] = {value: user.id, httponly: true, expires: 30.days}
 
     user.sync_notifications unless initial_sync?
-    redirect_to request.env['omniauth.origin'] || root_path
+    redirect_to url_from(request.env['omniauth.origin']) || root_path
   end
 
   def destroy
@@ -37,7 +37,7 @@ class SessionsController < ApplicationController
   def authorize_access!
     return true unless Octobox.restricted_access_enabled?
 
-    client = Octokit::Client.new(access_token: auth_hash.credentials.token)
+    client = Octobox.octokit_client(access_token: auth_hash.credentials.token)
     nickname = auth_hash.info.nickname
     return true if organization_member?(client, user: nickname) || team_member?(client, user: nickname)
 

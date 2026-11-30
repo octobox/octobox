@@ -92,6 +92,8 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     notification3 = create(:notification, user: @user, archived: false)
 
+    stub_request(:delete, /https:\/\/api\.github\.com\/notifications\/threads/)
+
     post '/api/notifications/archive_selected', params: { unread: true, id: ['all'], value: true }, xhr: true, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
 
     assert_response :ok
@@ -104,6 +106,8 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
   test 'archives defaults value to true' do
     notification1 = create(:notification, user: @user, archived: false)
     notification2 = create(:notification, user: @user, archived: false)
+
+    stub_request(:delete, /https:\/\/api\.github\.com\/notifications\/threads/)
 
     post '/api/notifications/archive_selected', params: { unread: true, id: ['all'], value: nil }, xhr: true, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
 
@@ -118,7 +122,7 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mute).with([notification1, notification2])
+    Notification.expects(:mute).with { |scope| scope.sort_by(&:id) == [notification1, notification2] }
 
     post '/api/notifications/mute_selected', params: { id: [notification1.id, notification2.id] }, xhr: true, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
     assert_response :ok
@@ -130,7 +134,7 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     notification3 = create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mute).with([notification1, notification2, notification3])
+    Notification.expects(:mute).with { |scope| scope.sort_by(&:id) == [notification1, notification2, notification3] }
 
     post '/api/notifications/mute_selected', params: { id: ['all'] }, xhr: true, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
     assert_response :ok
@@ -142,7 +146,7 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mark_read).with([notification1, notification2])
+    Notification.expects(:mark_read).with { |scope| scope.sort_by(&:id) == [notification1, notification2] }
 
     post '/api/notifications/mark_read_selected', params: { id: [notification1.id, notification2.id] }, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
     assert_response :ok
@@ -160,7 +164,7 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
     notification2 = create(:notification, user: @user, archived: false)
     notification3 = create(:notification, user: @user, archived: false)
 
-    Notification.expects(:mark_read).with([notification1, notification2, notification3])
+    Notification.expects(:mark_read).with { |scope| scope.sort_by(&:id) == [notification1, notification2, notification3] }
 
     post '/api/notifications/mark_read_selected', params: { id: ['all'] }, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
     assert_response :ok
@@ -186,7 +190,7 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
       @user.reload
 
       assert_response :success
-      assert_equal 1, SyncNotificationsWorker.jobs.size
+      assert_sidekiq_job_enqueued(SyncNotificationsWorker, @user.id)
       assert_not_equal job_id, @user.sync_job_id
       assert_not_nil @user.sync_job_id, 'Sync job id was nil'
     end
@@ -243,8 +247,7 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'renders author for notifications in json' do
-    skip("This test fails intermittenly")
-
+    stub_fetch_subject_enabled(value: true)
     notification = create(:notification, user: @user, subject_type: 'Issue')
     create(:subject, notifications: [notification], author: 'andrew')
 
@@ -743,5 +746,30 @@ class ApiNotificationsControllerTest < ActionDispatch::IntegrationTest
     get lookup_api_notifications_path(format: :json), headers: { 'Authorization' => "Bearer #{@user.api_token}" }
     assert_response :success
     assert_equal '{}', response.body
+  end
+
+  test 'unread_count counts unread notifications in the inbox' do
+    2.times { create(:notification, user: @user, unread: true) }
+    create(:notification, user: @user, unread: false)
+    create(:notification, user: @user, unread: true, archived: true)
+    create(:notification, unread: true)
+
+    get '/api/notifications/unread_count', headers: { 'Authorization' => "Bearer #{@user.api_token}" }
+
+    assert_response :success
+    assert_equal({ 'count' => 2 }, JSON.parse(response.body))
+  end
+
+  test 'deletes the selected notifications' do
+    deleted = create(:notification, user: @user, archived: true)
+    kept = create(:notification, user: @user, archived: true)
+    other_users = create(:notification, archived: true)
+
+    post '/api/notifications/delete_selected', params: { id: [deleted.id, other_users.id] }, headers: { 'Authorization' => "Bearer #{@user.api_token}" }
+
+    assert_response :ok
+    refute Notification.exists?(deleted.id)
+    assert Notification.exists?(kept.id)
+    assert Notification.exists?(other_users.id)
   end
 end

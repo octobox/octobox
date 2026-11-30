@@ -22,6 +22,10 @@ module Octobox
       config.restricted_access_enabled
     end
 
+    def maintenance_mode?
+      config.maintenance_mode
+    end
+
     def github_app?
       config.github_app
     end
@@ -42,12 +46,16 @@ module Octobox
       config.include_comments
     end
 
+    def octokit_client(**options)
+      Octokit::Client.new(connection_options: Octokit.connection_options.dup, **options)
+    end
+
     def github_app_client
-      Octokit::Client.new(bearer_token: generate_jwt, auto_paginate: true)
+      octokit_client(bearer_token: generate_jwt, auto_paginate: true)
     end
 
     def installation_client(app_installation_id)
-      Octokit::Client.new(access_token: installation_access_token(app_installation_id), auto_paginate: true)
+      octokit_client(access_token: installation_access_token(app_installation_id), auto_paginate: true)
     end
 
     def installation_access_token(app_installation_id)

@@ -1,7 +1,7 @@
 source 'https://rubygems.org'
-ruby '4.0.1'
+ruby '4.0.10'
 
-gem 'rails', '8.1.2'
+gem 'rails', '8.1.4.1'
 gem 'bootstrap', '~> 5.3'
 gem 'attr_encrypted', git: 'https://github.com/octobox/attr_encrypted.git', branch: 'rails-7'
 gem 'pagy', '~> 9.4.0'
@@ -31,14 +31,15 @@ gem 'bootsnap', require: false
 gem 'bugsnag'
 gem 'jwt'
 gem 'oj'
+gem 'ostruct'
 gem 'yard', require: false
-gem 'commonmarker', '2.6.3'
+gem 'commonmarker', '2.10.1'
 gem 'pg'
 gem 'rexml'
 gem 'omniauth-rails_csrf_protection'
 gem 'psych'
 gem 'nokogiri'
-gem 'redis'
+gem 'redis', '< 6' # actioncable pins redis to >= 4, < 6 in its subscription adapter
 gem 'rack-cors'
 gem 'benchmark'
 
@@ -56,6 +57,7 @@ group :test do
   gem 'timecop'
   gem 'capybara'
   gem 'capybara-playwright-driver'
+  gem 'simplecov', require: false
 end
 
 group :development do
@@ -67,7 +69,7 @@ group :development do
 end
 
 group :production do
-  gem 'skylight', '~> 7.0.0'
+  gem 'skylight', '~> 7.2.0'
   gem 'lograge'
   gem 'puma_worker_killer'
 end

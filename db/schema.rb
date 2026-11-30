@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2024_02_21_191013) do
+ActiveRecord::Schema[7.1].define(version: 2026_07_05_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_stat_statements"
   enable_extension "plpgsql"
@@ -24,12 +24,12 @@ ActiveRecord::Schema[7.1].define(version: 2024_02_21_191013) do
 
   create_table "app_installations", force: :cascade do |t|
     t.bigint "github_id"
-    t.integer "app_id"
+    t.bigint "app_id"
     t.string "account_login"
-    t.integer "account_id"
+    t.bigint "account_id"
     t.string "account_type"
     t.string "target_type"
-    t.integer "target_id"
+    t.bigint "target_id"
     t.string "permission_pull_requests"
     t.string "permission_issues"
     t.datetime "created_at", precision: nil, null: false
@@ -59,6 +59,19 @@ ActiveRecord::Schema[7.1].define(version: 2024_02_21_191013) do
     t.bigint "github_id"
     t.index ["name"], name: "index_labels_on_name"
     t.index ["subject_id"], name: "index_labels_on_subject_id"
+  end
+
+  create_table "notification_undo_actions", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "token", null: false
+    t.string "action", null: false
+    t.text "notification_states", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["expires_at"], name: "index_notification_undo_actions_on_expires_at"
+    t.index ["token"], name: "index_notification_undo_actions_on_token", unique: true
+    t.index ["user_id"], name: "index_notification_undo_actions_on_user_id"
   end
 
   create_table "notifications", id: :serial, force: :cascade do |t|
@@ -131,7 +144,7 @@ ActiveRecord::Schema[7.1].define(version: 2024_02_21_191013) do
   end
 
   create_table "subscription_plans", force: :cascade do |t|
-    t.integer "github_id"
+    t.bigint "github_id"
     t.string "name"
     t.string "description"
     t.integer "monthly_price_in_cents"
@@ -146,7 +159,7 @@ ActiveRecord::Schema[7.1].define(version: 2024_02_21_191013) do
 
   create_table "subscription_purchases", force: :cascade do |t|
     t.integer "subscription_plan_id"
-    t.integer "account_id"
+    t.bigint "account_id"
     t.string "billing_cycle"
     t.integer "unit_count"
     t.boolean "on_free_trial"

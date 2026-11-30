@@ -71,6 +71,26 @@ class DownloadServiceTest < ActiveSupport::TestCase
     assert_equal attrs, attrs.merge(expected_attributes)
   end
 
+  # GitHub bumps a thread's updated_at for the user's own activity (e.g. their
+  # own comment) without advancing the list's Last-Modified, so the
+  # If-Modified-Since request answers 304 and only the unfiltered fetch sees it.
+  test "#download updates a notification only present in the unfiltered fetch" do
+    stub_fetch_subject_enabled(value: false)
+    expected_attributes = build_expected_attributes(notifications_from_fixture('morty_notifications.json'))
+                            .find{|n| n['github_id'] == 2147650093}
+    stub_notifications_request(body: file_fixture('morty_notifications.json'))
+    stub_request(:get, %r{\Ahttps://api\.github\.com/notifications})
+      .with(headers: { 'If-Modified-Since' => /.+/ })
+      .to_return(status: 304, body: '')
+    user = create(:morty)
+    notification = user.notifications.find_by_github_id(2147650093)
+    user.download_service.download
+    notification.reload
+    refute notification.archived?
+    attrs = notification.attributes
+    assert_equal attrs, attrs.merge(expected_attributes)
+  end
+
   test "#download will set the url for a Repository invitation correctly" do
     stub_fetch_subject_enabled(value: false)
     stub_notifications_request(body: file_fixture('repository_invitation_notification.json'))
@@ -95,5 +115,60 @@ class DownloadServiceTest < ActiveSupport::TestCase
       body: ''
     )
     assert_nothing_raised { download_service.download }
+  end
+
+  test '#download advances last_synced_at when every notification is stored' do
+    stub_fetch_subject_enabled(value: false)
+    user = create(:user, last_synced_at: nil)
+    stub_notifications_request(
+      url: 'https://api.github.com/notifications?all=true&per_page=100',
+      body: file_fixture('newuser_all_notifications.json')
+    )
+    stub_notifications_request(
+      url: 'https://api.github.com/notifications?per_page=100',
+      body: file_fixture('newuser_notifications.json')
+    )
+
+    DownloadService.new(user).download
+
+    assert_not_nil user.reload.last_synced_at
+  end
+
+  test '#download leaves last_synced_at alone when a notification is dropped' do
+    stub_fetch_subject_enabled(value: false)
+    previous = 2.hours.ago.change(usec: 0)
+    user = create(:user, last_synced_at: previous)
+    stub_notifications_request(
+      url: 'https://api.github.com/notifications?all=true&per_page=100',
+      body: file_fixture('newuser_all_notifications.json')
+    )
+    stub_notifications_request(
+      url: 'https://api.github.com/notifications?per_page=100',
+      body: file_fixture('newuser_notifications.json')
+    )
+    Notification.any_instance.stubs(:update_from_api_response)
+                .raises(ActiveRecord::RecordNotUnique.new('duplicate'))
+
+    DownloadService.new(user).download
+
+    assert_equal previous, user.reload.last_synced_at,
+                 'a dropped notification must not be skipped by the next sync'
+  end
+
+  test '#download stores the subject on retry after the repository update fails' do
+    stub_background_jobs_enabled(value: false)
+    stub_fetch_subject_enabled
+    stub_comments_requests
+    api_notification = Oj.load(file_fixture('morty_notifications.json').read).first
+    stub_notifications_request(body: Oj.dump([api_notification], mode: :compat))
+    user = create(:user)
+    Repository.stubs(:find_or_create_by).raises(ActiveRecord::RecordNotUnique.new('duplicate'))
+
+    DownloadService.new(user).download
+    Repository.unstub(:find_or_create_by)
+    DownloadService.new(user).download
+
+    notification = user.notifications.find_by!(github_id: api_notification['id'])
+    assert_equal 'closed', notification.subject&.state
   end
 end

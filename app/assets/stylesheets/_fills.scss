@@ -85,6 +85,7 @@ svg{
 }
 
 @mixin badge-variant($bg) {
+  background-color: $bg;
   color: color-contrast($bg);
   & svg{
     fill: color-contrast($bg);

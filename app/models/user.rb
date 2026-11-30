@@ -9,6 +9,7 @@ class User < ApplicationRecord
   has_many :app_installation_permissions, dependent: :delete_all
   has_many :app_installations, through: :app_installation_permissions
   has_many :pinned_searches, dependent: :delete_all
+  has_many :notification_undo_actions, dependent: :delete_all
   has_one :individual_subscription_purchase, foreign_key: :account_id, primary_key: :github_id, class_name: 'SubscriptionPurchase'
 
   ERRORS = {
@@ -27,7 +28,7 @@ class User < ApplicationRecord
   }
   validates_with PersonalAccessTokenValidator
 
-  scope :not_recently_synced, -> { where('users.last_synced_at < ?', 5.minutes.ago) }
+  scope :not_recently_synced, -> { where('users.last_synced_at < ?', Octobox.config.webhook_sync_throttle.seconds.ago) }
   scope :with_access_token, -> { where.not(encrypted_access_token: nil) }
   scope :active, -> { where('users.updated_at > ?', 1.month.ago) }
 
@@ -100,11 +101,11 @@ class User < ApplicationRecord
   end
 
   def personal_access_token_client
-    Octokit::Client.new(access_token: personal_access_token, auto_paginate: true) if personal_access_token_enabled?
+    Octobox.octokit_client(access_token: personal_access_token, auto_paginate: true) if personal_access_token_enabled?
   end
 
   def access_token_client
-    Octokit::Client.new(access_token: access_token, auto_paginate: true) if access_token.present?
+    Octobox.octokit_client(access_token: access_token, auto_paginate: true) if access_token.present?
   end
 
   def comment_client(comment)
@@ -113,7 +114,7 @@ class User < ApplicationRecord
   end
 
   def app_installation_client
-    Octokit::Client.new(access_token: app_token, auto_paginate: true) if app_token.present?
+    Octobox.octokit_client(access_token: app_token, auto_paginate: true) if app_token.present?
   end
 
   def github_avatar_url
@@ -142,6 +143,7 @@ class User < ApplicationRecord
 
   def sync_app_installation_access
     return unless github_app_authorized?
+    rejected_encrypted_app_token = encrypted_app_token
     remote_installs = app_installation_client.find_user_installations
     app_installations = AppInstallation.where(github_id: remote_installs[:installations].map(&:id))
     app_installations.each do |app_installation|
@@ -150,10 +152,21 @@ class User < ApplicationRecord
     app_installation_ids = app_installations.map(&:id)
     removed_permissions = app_installation_permissions.reject{|ep| app_installation_ids.include?(ep.app_installation_id) }
     removed_permissions.each(&:destroy)
+  rescue Octokit::Unauthorized
+    # GitHub rejected the token, so the authorization is gone even though no
+    # github_app_authorization webhook told us. Discard it, matching what
+    # SyncGithubAppAuthorizationWorker does on an observed revocation: leaving
+    # it set would keep github_app_authorized? true, which hides the re-login
+    # button that is the only way for the user to recover.
+    revoke_app_token!(expected_encrypted_app_token: rejected_encrypted_app_token)
   end
 
-  def has_app_installed?(subject)
-    subject.repository.app_installation_id && app_token
+  def revoke_app_token!(expected_encrypted_app_token: nil)
+    with_lock do
+      return false if expected_encrypted_app_token && encrypted_app_token != expected_encrypted_app_token
+
+      update_column(:encrypted_app_token, nil)
+    end
   end
 
   def can_comment?(subject)
@@ -170,10 +183,13 @@ class User < ApplicationRecord
     pinned_searches.create(query: "type:pull_request author:#{github_login} inbox:true", name: 'My PRs')
   end
 
+  IMPORTABLE_NOTIFICATION_FIELDS = %w[archived starred unread muted_at last_read_at].freeze
+
   def import_notifications(data)
     data.each do |new_notification|
-      n = self.notifications.find_or_initialize_by(github_id: new_notification['github_id'])
-      n.attributes = new_notification.except('id', 'user_id')
+      n = self.notifications.find_by(github_id: new_notification['github_id'])
+      next unless n
+      n.attributes = new_notification.slice(*IMPORTABLE_NOTIFICATION_FIELDS)
       n.save(touch: false) if n.changed?
     end
   end

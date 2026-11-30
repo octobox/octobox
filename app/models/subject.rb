@@ -15,28 +15,41 @@ class Subject < ApplicationRecord
 
   after_save :push_to_channels
 
-  def update_labels(remote_labels)
-    existing_labels = labels.to_a
-    remote_labels.each do |l|
-      label = labels.find_by_github_id(l['id'])
-      if label.nil?
-        labels.create({
-          github_id: l['id'],
-          color: l['color'],
-          name: l['name'],
-        })
-      else
-        label.github_id = l['id'] # smoothly migrate legacy labels
-        label.color = l['color']
-        label.name = l['name']
-        label.save if label.changed?
-      end
-    end
+  def unique_labels
+    labels.to_a.uniq(&:name)
+  end
 
-    remote_label_ids = remote_labels.map{|l| l['id'] }
-    deleted_labels = existing_labels.reject{|l| remote_label_ids.include?(l.github_id) }
-    deleted_labels.each(&:destroy)
-    push_to_channels if existing_labels != labels.to_a
+  def update_labels(remote_labels)
+    existing_labels = nil
+    transaction do
+      # Row lock so concurrent syncs of one subject can't both insert the same label
+      self.class.lock.where(id: id).pick(:id)
+      existing_labels = labels.reload.to_a
+      existing_labels.select(&:github_id).group_by(&:github_id).each_value do |duplicates|
+        duplicates.drop(1).each(&:destroy)
+      end
+
+      remote_labels.each do |l|
+        label = labels.find_by_github_id(l['id'])
+        if label.nil?
+          labels.create({
+            github_id: l['id'],
+            color: l['color'],
+            name: l['name'],
+          })
+        else
+          label.github_id = l['id'] # smoothly migrate legacy labels
+          label.color = l['color']
+          label.name = l['name']
+          label.save if label.changed?
+        end
+      end
+
+      remote_label_ids = remote_labels.map{|l| l['id'] }
+      deleted_labels = existing_labels.reject{|l| remote_label_ids.include?(l.github_id) }
+      deleted_labels.each(&:destroy)
+    end
+    push_to_channels if existing_labels != labels.reload.to_a
   end
 
   def sync_involved_users
@@ -44,12 +57,13 @@ class Subject < ApplicationRecord
     involved_user_ids.each { |user_id| SyncNotificationsWorker.perform_in(1.minutes, user_id) }
   end
 
-  def sync(remote_subject)
+  def sync(remote_subject, github_client: nil)
+    @preferred_github_client = github_client
     update({
       repository_full_name: extract_full_name_from_remote_subject(remote_subject),
       github_id: remote_subject['id'],
       state: remote_subject['merged_at'].present? ? 'merged' : remote_subject['state'],
-      author: remote_subject.fetch('user', {})['login'],
+      author: (remote_subject['user'] || remote_subject['author'] || {})['login'],
       html_url: remote_subject['html_url'],
       created_at: remote_subject['created_at'] || Time.current,
       updated_at: remote_subject['updated_at'] || Time.current,
@@ -64,15 +78,40 @@ class Subject < ApplicationRecord
 
     return unless persisted?
 
-    update_labels(remote_subject['labels']) if remote_subject['labels'].present?
+    update_labels(Array(remote_subject['labels'])) if remote_subject.key?('labels')
     update_comments if Octobox.include_comments? && (has_comments? || pull_request?)
     update_status
     sync_involved_users if (saved_changes.keys & notifiable_fields).any?
+  ensure
+    @preferred_github_client = nil
   end
 
-  def self.sync(remote_subject)
-    subject = Subject.find_or_create_by(url: remote_subject['url'])
-    subject.sync(remote_subject)
+  def self.sync(remote_subject, github_client: nil)
+    subject = find_or_create_unique(remote_subject['url'])
+    subject.sync(remote_subject, github_client: github_client)
+  end
+
+  def self.find_or_create_unique(url)
+    transaction do
+      # There is no row to lock before the first insert, so lock on the URL
+      connection.execute("SELECT pg_advisory_xact_lock(hashtext(#{connection.quote(url)}))")
+      subjects = where(url: url).order(:id).to_a
+      duplicates = subjects.drop(1)
+      if duplicates.any?
+        # A comment without a github_id is queued for posting against its subject's id.
+        # Sidekiq gives up retrying well within a month.
+        pending = Comment.where(subject_id: duplicates.map(&:id), github_id: nil)
+                         .where('created_at > ?', 1.month.ago).pluck(:subject_id)
+        duplicates.reject { |subject| pending.include?(subject.id) }.each do |duplicate|
+          # Comment sync only fetches newer comments, so move history the survivor lacks
+          posted = duplicate.comments.where.not(github_id: nil)
+          kept = subjects.first.comments.where.not(github_id: nil).select(:github_id)
+          posted.where.not(github_id: kept).update_all(subject_id: subjects.first.id)
+          duplicate.destroy
+        end
+      end
+      subjects.first || create(url: url)
+    end
   end
 
   def self.sync_status(sha, repository_full_name)
@@ -202,13 +241,13 @@ class Subject < ApplicationRecord
     return [] unless github_client && pull_request?
     reviews = github_client.get(url + '/reviews', since: comments.order('created_at ASC').last.try(:created_at))
     return [] unless reviews.present?
-    reviews.map { |review|
+    reviews.flat_map do |review|
       if review && review[:state] == "COMMENTED"
-        reviews.concat download_comments_for_review(review)
-        reviews.delete(review)
+        download_comments_for_review(review)
+      else
+        [review]
       end
-    }
-    return reviews
+    end
   rescue Octokit::ClientError => e
     []
   end
@@ -230,6 +269,8 @@ class Subject < ApplicationRecord
   end
 
   def github_client
+    return @preferred_github_client if @preferred_github_client
+
     if app_installation.present?
       app_installation.github_client
     else

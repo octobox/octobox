@@ -3,21 +3,17 @@
 require 'test_helper'
 require 'capybara/minitest'
 
-Capybara.register_driver :playwright do |app|
-  Capybara::Playwright::Driver.new(
-    app,
-    browser_type: :chromium,
-    headless: ENV['HEADLESS'] != 'false',
-    viewport: { width: 1400, height: 900 }
-  )
-end
-
 Capybara.default_driver = :playwright
 Capybara.javascript_driver = :playwright
 Capybara.default_max_wait_time = 5
 
 class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
-  driven_by :playwright
+  driven_by :playwright, screen_size: [1400, 900], options: {
+    browser_type: :chromium,
+    channel: ENV['PLAYWRIGHT_CHANNEL'],
+    playwright_cli_executable_path: "npx --yes playwright@#{Playwright::COMPATIBLE_PLAYWRIGHT_VERSION}",
+    headless: ENV['HEADLESS'] != 'false'
+  }.compact
 
   include FactoryBot::Syntax::Methods
   include StubHelper
@@ -41,12 +37,10 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
 
   def toggle_notification_checkbox(notification_id)
-    checkbox = find("#notification-#{notification_id} .form-check input", visible: :all)
-    checked = checkbox.checked?
-    page.execute_script("var cb = document.querySelector('#notification-#{notification_id} .form-check input'); cb.checked = #{!checked}; cb.dispatchEvent(new Event('change')); Octobox.changeArchive()")
+    find("#notification-#{notification_id} .notification-checkbox input").click
   end
 
   def toggle_select_all
-    page.execute_script("document.querySelector('.js-select_all').click()")
+    find('.js-select_all').click
   end
 end

@@ -7,6 +7,7 @@
 @import "bootstrap/functions";
 @import "bootstrap/variables";
 @import "bootstrap/variables-dark";
+$container-max-widths: map-remove($container-max-widths, xxl);
 @import "bootstrap/maps";
 @import "bootstrap/mixins";
 @import "bootstrap/utilities";
@@ -18,6 +19,7 @@
 // Restore BS4 behavior: no default underline on links
 a { text-decoration: none; }
 @import "bootstrap/type";
+@import "bootstrap/containers";
 @import "bootstrap/grid";
 @import "bootstrap/tables";
 @import "bootstrap/forms";

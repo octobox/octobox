@@ -22,6 +22,31 @@ class PinnedSearchesControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
     assert_redirected_to '/settings'
     assert_equal @user.pinned_searches.count, 4
+
+    follow_redirect!
+    assert_select '.toast-notice', text: 'Search saved'
+    assert_select '.header-flash-messages', count: 0
+  end
+
+  test 'shows the form again when a new saved search has no name' do
+    sign_in_as(@user)
+
+    post pinned_searches_path, params: { pinned_search: { name: '', query: 'owner:octobox' } }
+
+    assert_response :success
+    assert_template 'pinned_searches/new'
+    assert_equal 3, @user.pinned_searches.count
+  end
+
+  test 'shows the form again when an update removes the query' do
+    sign_in_as(@user)
+    pinned_search = create(:pinned_search, user: @user)
+
+    patch pinned_search_path(pinned_search), params: { pinned_search: { query: '' } }
+
+    assert_response :success
+    assert_select "form[action='#{pinned_search_path(pinned_search)}'] input[name='_method'][value='patch']"
+    assert_equal 'inbox:true owner:octobox', pinned_search.reload.query
   end
 
   test 'will render edit saved search form' do
@@ -48,9 +73,20 @@ class PinnedSearchesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_redirected_to '/settings'
+    assert_equal 'Search updated', flash[:toast]
     pinned_search.reload
 
     assert_equal pinned_search.query, "inbox:true owner:octobox type:issue"
+  end
+
+  test 'keeps the edit heading when an update is invalid' do
+    sign_in_as(@user)
+    pinned_search = create(:pinned_search, user: @user)
+
+    put pinned_search_path(pinned_search), params: { pinned_search: { name: '' } }
+
+    assert_response :success
+    assert_select 'h5.card-header', text: /Editing saved search/
   end
 
   test 'will only update saved searches owned by the current user' do
@@ -69,6 +105,7 @@ class PinnedSearchesControllerTest < ActionDispatch::IntegrationTest
     delete "/pinned_searches/#{pinned_search.id}"
     assert_response :redirect
     assert_redirected_to '/settings'
+    assert_equal 'Search deleted', flash[:toast]
     assert_equal @user.pinned_searches.count, 3
   end
 

@@ -52,7 +52,7 @@ module NotificationsHelper
   }
 
   def filters
-    {
+    @filters ||= {
       reason:          params[:reason],
       unread:          params[:unread],
       repo:            params[:repo],
@@ -71,7 +71,8 @@ module NotificationsHelper
       assigned:        params[:assigned],
       is_private:      params[:is_private],
       status:          params[:status],
-    }
+      draft:           params[:draft],
+    }.freeze
   end
 
   def inbox_selected?
@@ -88,10 +89,6 @@ module NotificationsHelper
 
   def showing_search_results?
     filters[:q].present?
-  end
-
-  def show_archive_icon?
-    starred_selected? || showing_search_results?
   end
 
   def notification_param_keys
@@ -151,11 +148,11 @@ module NotificationsHelper
   end
 
   def select_all_button(cur_selected, total)
-    button_tag(type: 'button', class: "select_all btn btn-sm btn-outline-dark hidden-button", 'data-bs-toggle': "tooltip", 'data-bs-placement': "bottom", 'title': "Number of items selected") do
+    button_tag(type: 'button', class: "select_all btn btn-sm btn-outline-dark hidden-button", 'data-bs-toggle': "tooltip", 'data-bs-placement': "bottom", 'title': "Select all #{number_with_delimiter(total)} notifications") do
       octicon('check', height: 16) +
-        content_tag(:span, " #{cur_selected}", class: 'bold d-none d-md-inline-block ms-1') +
+        content_tag(:span, " #{number_with_delimiter(cur_selected)}", class: 'bold ms-1') +
         " | " +
-        content_tag(:span, " #{total}", class: 'd-none d-md-inline-block')
+        content_tag(:span, " #{number_with_delimiter(total)}")
     end if cur_selected < total
   end
 
@@ -339,11 +336,6 @@ module NotificationsHelper
     else
       notification.subject_title
     end
-  end
-
-  def notification_button(subject_type, state = nil)
-    return 'issue-closed' if subject_type == 'Issue' && state == 'closed'
-    SUBJECT_TYPES[subject_type]
   end
 
   def notification_button_title(notification)

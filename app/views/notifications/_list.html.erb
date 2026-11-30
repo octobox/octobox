@@ -15,7 +15,7 @@
     <div class="btn btn-sm btn-link help float-end d-none d-md-inline-block" data-bs-toggle="modal" data-bs-target="#help-box">
       <%= svg('keyboard') %>
     </div>
-    <button id='sidebar_toggle' type="button" class="d-inline-block d-lg-none btn btn-sm btn-outline-dark" data-bs-toggle="offcanvas" aria-label='Toggle sidebar'>
+    <button id='sidebar_toggle' type="button" class="d-inline-block d-lg-none btn btn-sm btn-outline-dark" data-sidebar-toggle aria-controls="sidebar" aria-expanded="false" aria-label='Toggle sidebar'>
       <%= octicon 'three-bars', :height => 16 %>
     </button>
     <% if @notifications.to_a.any? %>
@@ -23,7 +23,7 @@
         <input id="select_all" type="checkbox" autocomplete="off" class='form-check-input js-select_all' aria-label='Select All'>
         <%= label_tag "select_all", '', class: "form-check-label" %>
       </div>
-      <%= select_all_button(@cur_selected, @total) %>
+      <%= select_all_button(@notifications.to_a.size, @total) %>
     <% end %>
     <%= link_to sync_notifications_path(filters), class: "btn btn-sm btn-outline-dark js-sync #{'js-async' if Octobox.background_jobs_enabled?}", 'data-bs-toggle' => 'tooltip', 'data-bs-placement' => 'bottom', 'data-turbolinks' => false, 'data-bs-animation' => 'false', 'title' => 'Sync', 'aria-label' => 'Sync' do %>
       <%= octicon 'sync', height: 16, class: "#{'spinning' if initial_sync? || current_user.syncing?}" %>

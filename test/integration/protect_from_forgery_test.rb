@@ -9,10 +9,20 @@ class ProtectFromForgeryTest < ActionDispatch::IntegrationTest
     ActionController::Base.allow_forgery_protection = false
   end
 
-  test "raises an exception if request is made without key" do
-    assert_raises ActionController::InvalidAuthenticityToken do
-      post "/notifications/sync.json"
-    end
+  test "responds with unauthorized if a json request is made without key" do
+    post "/notifications/sync.json"
+    assert_response :unauthorized
+  end
+
+  test "responds with unauthorized if a fetch request is made without key" do
+    post "/notifications/mark_read_selected", headers: { 'X-Requested-With' => 'XMLHttpRequest' }
+    assert_response :unauthorized
+  end
+
+  test "redirects with an error if a form is submitted without key" do
+    post "/notifications/mark_read_selected"
+    assert_redirected_to root_path
+    assert_equal 'Your session has expired. Please try again.', flash[:error]
   end
 
   test "doesn't raise an exception if request is made with custom API header" do

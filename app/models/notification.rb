@@ -4,6 +4,7 @@ class Notification < ApplicationRecord
   include Octobox::Notifications::InclusiveScope
   include Octobox::Notifications::ExclusiveScope
   include Octobox::Notifications::SyncSubject
+  include Octobox::Notifications::FacetCounts
 
   SUBJECTABLE_TYPES = SUBJECT_TYPE_COMMIT_RELEASE + SUBJECT_TYPE_ISSUE_REQUEST
 
@@ -71,16 +72,22 @@ class Notification < ApplicationRecord
   end
 
   def display?
-    return true unless private?
-    return true unless Octobox.io?
-    repository.try(:display_subject?) || user.has_personal_plan?
+    true
   end
 
-  def self.archive(notifications, value)
-    value = value ? ActiveRecord::Type::Boolean.new.cast(value) : true
-    notifications.update_all(archived: value)
+  def self.archive(notifications, value, undo_action: nil)
+    value = ActiveRecord::Type::Boolean.new.cast(value)
+    value = true if value.nil?
     user = notifications.first.try(:user)
-    ArchiveWorker.perform_async_if_configured(user.id, notifications.map(&:github_id)) if user && value
+    github_ids = notifications.pluck(:github_id)
+    notifications.update_all(archived: value)
+    return unless user && value
+
+    if undo_action
+      ArchiveWorker.perform_in(NotificationUndoAction::ARCHIVE_DELAY, user.id, github_ids, undo_action.id)
+    else
+      ArchiveWorker.perform_async_if_configured(user.id, github_ids)
+    end
   end
 
   def self.archive_on_github(user, notification_ids)
@@ -170,8 +177,10 @@ class Notification < ApplicationRecord
     self.archived = false if archived.nil? # fixup existing records where archived is nil
     unarchive_if_updated
     if changed?
-      save(touch: false)
+      # Save after the repository so a failure there leaves the notification
+      # unsaved, and the next sync still sees changes and redoes every step.
       update_repository(api_response)
+      save(touch: false)
       update_subject
     end
   end

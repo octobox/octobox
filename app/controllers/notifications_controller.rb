@@ -16,7 +16,12 @@ class NotificationsController < ApplicationController
 
   def show
     scope = notifications_for_presentation.newest
-    scope = load_and_count_notifications(scope) unless request.xhr?
+    if request.xhr?
+      # Keep the opened notification as the anchor: its mark-read request may land first under ?unread=true
+      scope = scope.where(id: current_notifications(scope)).or(scope.where(id: params[:id]))
+    else
+      scope = load_and_count_notifications(scope)
+    end
 
     ids = scope.pluck(:id)
     position = ids.index(params[:id].to_i)
@@ -38,7 +43,7 @@ class NotificationsController < ApplicationController
 
   def expand_comments
     scope = notifications_for_presentation.newest
-    scope = load_and_count_notifications(scope) unless request.xhr?
+    scope = load_and_count_notifications(scope)
 
     ids = scope.pluck(:id)
     position = ids.index(params[:id].to_i)
@@ -54,23 +59,15 @@ class NotificationsController < ApplicationController
       @comments = []
     end
 
-    if request.xhr?
-      render partial: "notifications/comments", locals:{comments: @comments}, layout: false
-    else
-      render 'notifications/show'
-    end
+    render 'notifications/show'
   end
 
   def comment
     subject = current_user.notifications.find(params[:id]).subject
 
-    if current_user.can_comment?(subject)
+    if subject && current_user.can_comment?(subject)
       subject.comment(current_user, params[:comment][:body]) if subject.commentable?
-      if request.xhr?
-        render partial: "notifications/comments", locals:{comments: subject.comments.last}, layout: false
-      else
-        redirect_back fallback_location: notification_path
-      end
+      redirect_back fallback_location: notification_path
     else
       flash[:error] = 'Could not post your comment'
       redirect_back fallback_location: notification_path
@@ -105,12 +102,29 @@ class NotificationsController < ApplicationController
   end
 
   def archive_selected
-    Notification.archive(selected_notifications, params[:value])
+    notifications = selected_notifications
+    undo_action = record_archive_undo_action(notifications)
+
+    Notification.archive(notifications, params[:value], undo_action: undo_action)
+
     if request.xhr?
-      head :ok
+      render json: undo_archive_payload(undo_action)
     else
+      flash[:toast] = undo_archive_message(undo_action)
       redirect_back fallback_location: root_path
     end
+  end
+
+  def undo_archive
+    undo_action = current_user.notification_undo_actions.find_by(token: params[:token])
+
+    if undo_action&.restore!
+      flash[:toast] = 'Undone.'
+    else
+      flash[:error] = 'Undo link has expired'
+    end
+
+    redirect_back fallback_location: root_path
   end
 
   def mark_read_selected
@@ -157,5 +171,37 @@ class NotificationsController < ApplicationController
     else
       render json: { error: Sidekiq::Status::get(current_user.sync_job_id, :exception) }, status: :ok
     end
+  end
+
+  private
+
+  def undo_archive_payload(undo_action)
+    return {} unless undo_action
+
+    {
+      message: archive_notice,
+      undo_url: undo_archive_notifications_path(token: undo_action.token)
+    }
+  end
+
+  def undo_archive_message(undo_action)
+    return archive_notice unless undo_action
+
+    undo_path = undo_archive_notifications_path(token: undo_action.token)
+    "#{archive_notice} <a href=\"#{undo_path}\" data-method=\"post\">Undo</a>"
+  end
+
+  def archive_notice
+    archiving? ? 'Archived.' : 'Unarchived.'
+  end
+
+  def archiving?
+    params[:value] ? ActiveRecord::Type::Boolean.new.cast(params[:value]) : true
+  end
+
+  def record_archive_undo_action(notifications)
+    return if archiving? && !Octobox.background_jobs_enabled?
+
+    NotificationUndoAction.record_archive!(current_user, notifications, archived: archiving?)
   end
 end
