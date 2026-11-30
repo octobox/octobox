@@ -290,9 +290,9 @@
     </h5>
     <div class="card-body">
       <p>
-        <%= pluralize @total, 'notification' %> <%= t('users.notices.synced_notications') %>
+        <%= pluralize number_with_delimiter(@total), 'notification' %> <%= t('users.notices.synced_notications') %>
         <span title='Signed up on <%= current_user.created_at.to_formatted_s(:long) %> UTC'>
-          <%= pluralize(((Time.current - current_user.created_at)/ 1.day).round, 'day') %> ago.
+          <%= pluralize(number_with_delimiter(((Time.current - current_user.created_at)/ 1.day).round), 'day') %> ago.
         </span>
       </p>
       <div class="row">
@@ -309,7 +309,7 @@
                       <%= link_to repository_full_name, "#{Octobox.config.github_domain}/#{repository_full_name}" %>
                     </td>
                     <td>
-                      <%= pluralize count, 'notification' %>
+                      <%= pluralize number_with_delimiter(count), 'notification' %>
                     </td>
                   </tr>
                 <% end %>
@@ -331,7 +331,7 @@
                       <%= link_to repository_owner_name, "#{Octobox.config.github_domain}/#{repository_owner_name}" %>
                     </td>
                     <td>
-                      <%= pluralize count, 'notification' %>
+                      <%= pluralize number_with_delimiter(count), 'notification' %>
                     </td>
                   </tr>
                 <% end %>
