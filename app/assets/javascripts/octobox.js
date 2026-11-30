@@ -340,8 +340,7 @@ var Octobox = (function() {
       if (data.undo_url) {
         // The list reloads below, so show the notice once the new page renders
         pendingNotice = {
-          message: data.message + " <a href='" + data.undo_url + "' data-method='post'>Undo</a>",
-          type: "success"
+          message: data.message + " <a href='" + data.undo_url + "' data-method='post'>Undo</a>"
         };
       }
       resetCursorAfterRowsRemoved(ids);
@@ -681,6 +680,7 @@ var Octobox = (function() {
     // Initialize checkbox functionality - always needed
     initShiftClickCheckboxes();
 
+    document.querySelectorAll(".toast-notice").forEach(expireToast);
     showPendingNotice();
 
     if (document.getElementById("help-box")){
@@ -929,8 +929,24 @@ var Octobox = (function() {
 
   var showPendingNotice = function() {
     if (!pendingNotice || document.documentElement.hasAttribute("data-turbolinks-preview")) return;
-    notify(pendingNotice.message, pendingNotice.type);
+    showToast(pendingNotice.message);
     pendingNotice = null;
+  };
+
+  // A small notice in the corner that does not move the page
+  var showToast = function(message) {
+    document.querySelectorAll(".toast-notice").forEach(el => el.remove());
+    var toast = document.createElement("div");
+    toast.className = "toast-notice";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("data-turbolinks-temporary", "");
+    toast.innerHTML = message;
+    document.body.appendChild(toast);
+    expireToast(toast);
+  };
+
+  var expireToast = function(toast) {
+    setTimeout(function() { toast.remove(); }, 10000);
   };
 
   var scrollThread = function(e, pageFraction) {

@@ -13,8 +13,11 @@ module ApplicationHelper
 
   def flash_messages
     return unless flash.any?
+    alerts = flash.to_hash.except('toast')
+    concat content_tag(:div, flash[:toast].html_safe, class: 'toast-notice', role: 'status', data: { turbolinks_temporary: true }) if flash[:toast]
+    return if alerts.empty?
     concat(content_tag(:div, class: "flex-header header-flash-messages") do
-      flash.each do |msg_type, message|
+      alerts.each do |msg_type, message|
         concat(content_tag(:div, message, class: "alert #{bootstrap_class_for(msg_type)} fade show") do
           concat content_tag(:button, octicon('x'), class: 'close', data: { dismiss: 'alert' })
           concat message.html_safe

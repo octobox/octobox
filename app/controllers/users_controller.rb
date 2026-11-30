@@ -39,7 +39,7 @@ class UsersController < ApplicationController
       end
 
       respond_to do |format|
-        format.html { redirect_back(fallback_location: root_path, notice: 'Settings updated') }
+        format.html { redirect_back(fallback_location: root_path, flash: { toast: 'Settings updated' }) }
         format.json { head :ok }
       end
     else
@@ -61,7 +61,7 @@ class UsersController < ApplicationController
 
     respond_to do |format|
       format.html do
-        flash[:success] = "User deleted: #{github_login}"
+        flash[:toast] = "User deleted: #{github_login}"
         redirect_to root_path
       end
       format.json { head :ok }
@@ -88,7 +88,7 @@ class UsersController < ApplicationController
     end
 
     current_user.import_notifications(data)
-    flash[:success] = "Import complete"
+    flash[:toast] = "Import complete"
     redirect_to root_path
   end
 end

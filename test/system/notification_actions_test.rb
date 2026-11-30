@@ -104,11 +104,15 @@ class NotificationActionsTest < ApplicationSystemTestCase
     assert_text 'Action test two'
     assert @notification1.reload.archived
 
-    within '.header-flash-messages' do
+    assert_no_selector '.header-flash-messages'
+    assert_equal 'fixed', page.evaluate_script("getComputedStyle(document.querySelector('.toast-notice')).position")
+    within '.toast-notice' do
+      assert_text 'Archived.'
       click_link 'Undo'
     end
 
-    assert_text 'Notification action undone', wait: 5
+    assert_selector '.toast-notice', text: 'Undone.', wait: 5
+    assert_no_selector '.header-flash-messages'
     assert_text 'Action test one'
     refute @notification1.reload.archived
   end

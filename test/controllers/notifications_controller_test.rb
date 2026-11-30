@@ -241,7 +241,22 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
     refute notification1.reload.archived?
     refute notification2.reload.archived?
-    assert_equal 'Notification action undone', flash[:success]
+    assert_equal 'Undone.', flash[:toast]
+
+    follow_redirect!
+    assert_select '.toast-notice', text: 'Undone.'
+    assert_select '.header-flash-messages', count: 0
+  end
+
+  test 'unarchiving reports that the notifications were unarchived' do
+    stub_background_jobs_enabled
+    sign_in_as(@user)
+    notification = create(:notification, user: @user, archived: true)
+
+    post '/notifications/archive_selected', params: { id: [notification.id], value: false }, xhr: true
+
+    refute notification.reload.archived?
+    assert_equal 'Unarchived.', JSON.parse(response.body).fetch('message')
   end
 
   test 'archive with undo schedules GitHub archive after undo window' do
@@ -1497,10 +1512,11 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to root_path
     assert notification.reload.archived?
-    assert_equal 'Notification action complete.', flash[:success]
+    assert_equal 'Archived.', flash[:toast]
 
     follow_redirect!
-    assert_select '.header-flash-messages .alert-success', text: /Notification action complete\./
+    assert_select '.toast-notice', text: 'Archived.'
+    assert_select '.header-flash-messages', count: 0
   end
 
   test 'archiving without ajax offers an undo link when background jobs are enabled' do
@@ -1513,7 +1529,7 @@ class NotificationsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to root_path
     undo_action = @user.notification_undo_actions.last
     follow_redirect!
-    assert_select ".header-flash-messages a[data-method='post'][href='/notifications/undo_archive?token=#{undo_action.token}']", text: 'Undo'
+    assert_select ".toast-notice a[data-method='post'][href='/notifications/undo_archive?token=#{undo_action.token}']", text: 'Undo'
   end
 
   test 'deletes the selected notifications' do
