@@ -95,7 +95,7 @@ class KeyboardShortcutsTest < ApplicationSystemTestCase
     send_keys :shift, '/'
     assert_selector '#help-box.show', wait: 2
 
-    find('#help-box button.close').send_keys(:escape)
+    find('#help-box button[aria-label="Close"]').send_keys(:escape)
     assert_no_selector '#help-box.show', wait: 2
   end
 

@@ -18,6 +18,15 @@ class NotificationListTest < ApplicationSystemTestCase
     assert_text 'Old issue'
   end
 
+  test 'an authentication error has a dismiss button at the end of the alert' do
+    visit '/auth/failure'
+    alert = find('.alert', text: 'There was a problem authenticating with GitHub')
+    close = alert.find('button[aria-label="Close"]')
+    assert_equal 'absolute', close.evaluate_script('getComputedStyle(this).position')
+    close.click
+    assert_no_selector '.alert'
+  end
+
   test 'unread notifications have active class' do
     row = find("#notification-#{@unread_notification.id}")
     assert_includes row[:class], 'active'
@@ -26,6 +35,22 @@ class NotificationListTest < ApplicationSystemTestCase
   test 'read notifications do not have active class' do
     row = find("#notification-#{@read_notification.id}")
     refute_includes row[:class].split(' '), 'active'
+  end
+
+  test 'mobile sidebar opens and closes on the inbox and documentation pages' do
+    page.current_window.resize_to(390, 844)
+    [root_path, documentation_path].each do |path|
+      visit path
+      page.execute_script("window.addEventListener('error', event => document.body.dataset.scriptError = event.message)")
+      find('#sidebar_toggle').find('svg').click
+      assert_selector '.flex-content.active'
+      assert_selector 'button[aria-label="Toggle sidebar"][aria-expanded="true"]'
+      find('#sidebar_toggle').click
+      assert_no_selector '.flex-content.active'
+      assert_no_selector 'body[data-script-error]'
+    end
+  ensure
+    page.current_window.resize_to(1400, 900)
   end
 
   test 'sidebar inbox link is active by default' do
@@ -41,6 +66,30 @@ class NotificationListTest < ApplicationSystemTestCase
     assert_current_path(/archive=true/)
     within '.flex-sidebar' do
       assert_selector 'a.nav-link.active', text: 'Archive'
+    end
+  end
+
+  test 'comment author opens a profile and the toggle independently collapses the body' do
+    Octobox.stubs(:include_comments?).returns(true)
+    subject = create(:subject, notifications: [@notification], comment_count: 1)
+    comment = create(:comment, subject: subject, author: 'reviewer', body: 'Ready for review')
+    profile_url = "#{Octobox.config.github_domain}/reviewer"
+    page.driver.with_playwright_page do |tab|
+      tab.context.route(profile_url, proc { |route| route.fulfill(body: 'Reviewer profile', contentType: 'text/html') }, times: 1)
+    end
+    visit notification_path(@notification)
+
+    card = find("#comment-#{comment.id}")
+    profile = window_opened_by { card.click_link 'reviewer' }
+    within_window(profile) { assert_text 'Reviewer profile' }
+    profile.close
+    assert_text 'Ready for review'
+
+    within card do
+      find('button[aria-expanded="true"]').click
+      assert_no_text 'Ready for review'
+      find('button[aria-expanded="false"]').click
+      assert_text 'Ready for review'
     end
   end
 

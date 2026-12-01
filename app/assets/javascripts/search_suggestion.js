@@ -82,7 +82,7 @@ SearchSuggestion = {
   // so that it runs the deleteButton()  when clicked
   createDeleteButtonElement: function(suggestion) {
     var btn = document.createElement('div');
-    btn.className = 'badge badge-light search-remove-btn btn';
+    btn.className = 'badge bg-light text-dark search-remove-btn btn';
     btn.setAttribute('data-suggestion', suggestion);
     btn.innerHTML = "<svg height='16' class='octicon octicon-x' viewBox='0 0 12 16' version='1.1' width='12' aria-hidden='true'><path fill-rule='evenodd' d='M7.48 8l3.75 3.75-1.48 1.48L6 9.48l-3.75 3.75-1.48-1.48L4.52 8 .77 4.25l1.48-1.48L6 6.52l3.75-3.75 1.48 1.48L7.48 8z'></path></svg>";
     return btn;
@@ -142,7 +142,7 @@ SearchSuggestion = {
   },
 
   hideSearchSuggestion: function() {
-    document.getElementById("search-sugguestion-list").classList.remove('d-flex');
+    document.getElementById("search-sugguestion-list")?.classList.remove('d-flex');
   },
 
   unblur: function(e) {

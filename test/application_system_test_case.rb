@@ -37,12 +37,10 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
   end
 
   def toggle_notification_checkbox(notification_id)
-    checkbox = find("#notification-#{notification_id} .custom-checkbox input", visible: :all)
-    checked = checkbox.checked?
-    page.execute_script("var cb = document.querySelector('#notification-#{notification_id} .custom-checkbox input'); cb.checked = #{!checked}; cb.dispatchEvent(new Event('change')); Octobox.changeArchive()")
+    find("#notification-#{notification_id} .notification-checkbox input").click
   end
 
   def toggle_select_all
-    page.execute_script("document.querySelector('.js-select_all').click()")
+    find('.js-select_all').click
   end
 end

@@ -43,6 +43,8 @@ $yiq-contrasted-threshold:  175 !default;
 
 $body-bg:                   #222233 !default;
 $body-color:                $white !default;
+$body-emphasis-color:       $body-color !default;
+$body-tertiary-bg:          lighten($body-bg, 10%) !default;
 
 // Links
 
@@ -54,8 +56,6 @@ $text-muted:				  $gray-300 !default;
 
 // Tables
 
-$table-accent-bg:             $gray-800 !default;
-
 $table-border-color:          $gray-700 !default;
 
 $table-dark-bg:               $gray-500 !default;
@@ -65,6 +65,7 @@ $table-dark-color:            $body-bg !default;
 // Forms
 
 $input-border-color:                    transparent !default;
+$form-check-input-border:               1px solid $gray-600 !default;
 
 $input-group-addon-color:               $gray-500 !default;
 $input-group-addon-bg:                  $gray-700 !default;
@@ -154,8 +155,7 @@ $list-group-active-border-color:    $white !default;
 
 // Close
 
-$close-color:                       $white !default;
-$close-text-shadow:                 none !default;
+$btn-close-color:                   $white !default;
 
 // Code
 

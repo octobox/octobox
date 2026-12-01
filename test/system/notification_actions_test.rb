@@ -15,9 +15,20 @@ class NotificationActionsTest < ApplicationSystemTestCase
     assert_no_selector 'button.archive_selected', visible: true
 
     toggle_notification_checkbox(@notification1.id)
-    sleep 0.1
-
+    assert_selector "#notification-#{@notification1.id} input:checked"
     assert_selector 'button.archive_selected', visible: true
+  end
+
+  test 'shift-click selects and clears the rows between checkboxes' do
+    boxes = all('.notification-checkbox input', count: 3)
+    boxes.first.click
+    boxes.last.click(:shift)
+    assert_selector '.notification-checkbox input:checked', count: 3
+
+    boxes.last.click
+    boxes.first.click(:shift)
+    assert_no_selector '.notification-checkbox input:checked'
+    assert_no_selector 'button.archive_selected'
   end
 
   test 'reloads the page when its CSRF token no longer matches the session' do
@@ -123,11 +134,11 @@ class NotificationActionsTest < ApplicationSystemTestCase
     page.current_window.resize_to(1200, 500)
     visit '/?per_page=100'
 
+    toggle_notification_checkbox(@notification1.id)
     page.execute_script("document.querySelector('.flex-main').scrollTop = 800")
     scroll_top = page.evaluate_script("document.querySelector('.flex-main').scrollTop")
     assert_operator scroll_top, :>, 0
 
-    toggle_notification_checkbox(@notification1.id)
     click_button class: 'archive_selected'
 
     assert_no_selector "#notification-#{@notification1.id}", wait: 5
@@ -148,8 +159,9 @@ class NotificationActionsTest < ApplicationSystemTestCase
 
     assert_no_selector '.header-flash-messages'
     assert_equal 'fixed', page.evaluate_script("getComputedStyle(document.querySelector('.toast-notice')).position")
-    within '.toast-notice' do
-      assert_text 'Archived.'
+    toast = find('.toast-notice', text: 'Archived.')
+    assert_match(/\Argb\(/, toast.evaluate_script('getComputedStyle(this).backgroundColor'))
+    within toast do
       click_link 'Undo'
     end
 

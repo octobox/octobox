@@ -10,6 +10,9 @@ $notification-items: (
 );
 
 .table-notifications {
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: transparent;
+
   td {
     padding: 0.6rem;
     &.notification-archived, .notification-repo{
@@ -26,7 +29,7 @@ $notification-items: (
       }
     }
     &:not(.active) {
-      background-color: mix($list-group-action-active-bg, $body-bg, 50%);
+      background-color: var(--bs-tertiary-bg);
       .notification-subject .link {
         color: $text-muted;
       }
@@ -63,16 +66,6 @@ $notification-items: (
 
 .notification-repo, .notification-date {
   white-space: nowrap;
-}
-
-.custom-checkbox {
-  input[type=checkbox]:not(:checked) + label {
-    &::before, &::after {
-      background-color: $body-bg;
-      border: 1px solid #aaa;
-      border-radius: .25rem;
-    }
-  }
 }
 
 @mixin add-borders{
@@ -125,11 +118,6 @@ $notification-items: (
   .notification-checkbox {
     width: 1%;
     text-align: center;
-  }
-  .notification-checkbox {
-    label {
-      left: 5px;
-    }
   }
   .notification{
     .notification-repo,
@@ -268,14 +256,14 @@ $notification-items: (
 
 @include regular-table;
 
-@include media-breakpoint-down(xxl) {
+@include media-breakpoint-down(xxxl) {
   .flex-main.show-thread{
     @include remove-borders;
     @include responsive-table;
   }
 }
 
-@include media-breakpoint-down(md) {
+@include media-breakpoint-down(lg) {
   @include remove-borders;
   @include responsive-table;
 }

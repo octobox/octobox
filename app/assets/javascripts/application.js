@@ -1,15 +1,8 @@
-//= require jquery3
-//= require jquery_ujs
+//= require rails-ujs
 //= require turbolinks
 //= require local-time
 //= require popper
-//= require bootstrap/util
-//= require bootstrap/collapse
-//= require bootstrap/alert
-//= require bootstrap/tooltip
-//= require bootstrap/dropdown
-//= require bootstrap/modal
-//= require bootstrap/popover
+//= require bootstrap
 //= require_tree .
 
 var db;
@@ -58,8 +51,6 @@ document.addEventListener('click', function(e) {
     }
   }));
 });
-
-// Checkbox handling is now done in initShiftClickCheckboxes
 
 document.addEventListener('change', function(e) {
   if(e.target.matches('.js-select_all')) {
@@ -166,8 +157,9 @@ document.addEventListener('click', function(event) {
 });
 
 document.addEventListener('click', function(event) {
-  if(event.target.matches('[data-toggle="offcanvas"]')) {
-    Octobox.toggleOffCanvas();
+  var button = event.target.closest('[data-sidebar-toggle]');
+  if (button) {
+    Octobox.toggleOffCanvas(button);
   }
 });
 

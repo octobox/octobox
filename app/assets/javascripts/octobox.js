@@ -148,41 +148,48 @@ var Octobox = (function() {
   var enableTooltips = function() {
     if(!("ontouchstart" in window))
     {
-      // Bootstrap 4 requires jQuery for tooltip plugin
-      $("[data-toggle='tooltip']").tooltip();
+      document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function(el) {
+        new bootstrap.Tooltip(el);
+      });
     }
   };
 
   var enablePopOvers = function() {
-    // Bootstrap 4 requires jQuery for popover plugin
     var showTimer;
 
-    $('[data-toggle="popover"]').popover({ trigger: "manual" , html: true})
-    .on("mouseenter", function () {
-      if (showTimer) {
-        clearTimeout(showTimer);
-      }
+    document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function(el) {
+      var popover = new bootstrap.Popover(el, { trigger: "manual", html: true });
 
-      var _this = this;
-      showTimer = setTimeout(function () {
-        showTimer = undefined
-        $(_this).popover("show");
-        $(".popover").on("mouseleave", function () {
-            $(_this).popover('hide');
-        });
-      }, 500);
-    }).on("mouseleave", function () {
-      if (showTimer) {
-        clearTimeout(showTimer);
-        return;
-      }
-
-      var _this = this;
-      setTimeout(function () {
-        if (!$(".popover:hover").length) {
-          $(_this).popover("hide");
+      el.addEventListener("mouseenter", function() {
+        if (showTimer) {
+          clearTimeout(showTimer);
         }
-      }, 300);
+
+        var _this = this;
+        showTimer = setTimeout(function() {
+          showTimer = undefined;
+          popover.show();
+          var popoverEl = document.querySelector(".popover");
+          if (popoverEl) {
+            popoverEl.addEventListener("mouseleave", function() {
+              popover.hide();
+            });
+          }
+        }, 500);
+      });
+
+      el.addEventListener("mouseleave", function() {
+        if (showTimer) {
+          clearTimeout(showTimer);
+          return;
+        }
+
+        setTimeout(function() {
+          if (!document.querySelector(".popover:hover")) {
+            popover.hide();
+          }
+        }, 300);
+      });
     });
   }
 
@@ -471,56 +478,23 @@ var Octobox = (function() {
     if (td) td.classList.add("current", "js-current");
   };
 
-  var initShiftClickCheckboxes = function() {
-    // Remove any existing listeners to avoid duplicates
-    document.querySelectorAll(".notification-checkbox .custom-checkbox").forEach(el => {
-      el.replaceWith(el.cloneNode(true));
-    });
+  document.addEventListener('click', function(event) {
+    var checkbox = event.target;
+    if (!checkbox.matches('.notification-checkbox input[type="checkbox"]')) return;
 
-    // handle shift+click multiple check
-    var notificationCheckboxes = Array.from(document.querySelectorAll(".notification-checkbox .custom-checkbox input"));
-
-    var checkboxContainers = document.querySelectorAll(".notification-checkbox .custom-checkbox");
-
-    checkboxContainers.forEach(checkboxContainer => {
-      checkboxContainer.addEventListener('click', function(e) {
-        e.preventDefault();
-        window.getSelection().removeAllRanges(); // remove all text selected
-
-        var checkbox = this.querySelector("input");
-        if (!checkbox) return;
-
-        if(!lastCheckedNotification) {
-          // No notifications selected
-          lastCheckedNotification = checkbox;
-          checkbox.checked = !checkbox.checked;
-          checkbox.dispatchEvent(new Event('change'));
-          Octobox.changeArchive();
-          return;
-        }
-
-        if(e.shiftKey) {
-          var start = notificationCheckboxes.indexOf(checkbox);
-          var end = notificationCheckboxes.indexOf(lastCheckedNotification);
-          var minIndex = Math.min(start, end);
-          var maxIndex = Math.max(start, end);
-
-          for (var i = minIndex; i <= maxIndex; i++) {
-            notificationCheckboxes[i].checked = lastCheckedNotification.checked;
-            notificationCheckboxes[i].dispatchEvent(new Event('change'));
-          }
-          lastCheckedNotification = checkbox;
-          Octobox.changeArchive();
-          return;
-        }
-
-        lastCheckedNotification = checkbox;
-        checkbox.checked = !checkbox.checked;
-        checkbox.dispatchEvent(new Event('change'));
-        Octobox.changeArchive();
-      });
-    });
-  };
+    if (event.shiftKey && lastCheckedNotification) {
+      var boxes = Array.from(checkbox.closest('table').querySelectorAll('.notification-checkbox input'));
+      var start = boxes.indexOf(lastCheckedNotification);
+      var end = boxes.indexOf(checkbox);
+      if (start !== -1) {
+        var checked = lastCheckedNotification.checked;
+        boxes.slice(Math.min(start, end), Math.max(start, end) + 1).forEach(function(box) {
+          box.checked = checked;
+        });
+      }
+    }
+    lastCheckedNotification = checkbox;
+  });
 
   var toggleStarClick = function(row) {
     star(row.dataset.id)
@@ -663,9 +637,9 @@ var Octobox = (function() {
     if (flexMain) flexMain.classList.remove("show-thread");
   };
 
-  var toggleOffCanvas = function() {
-    var flexContent = document.querySelector(".flex-content");
-    if (flexContent) flexContent.classList.toggle("active");
+  var toggleOffCanvas = function(button) {
+    var expanded = button.closest(".flex-content").classList.toggle("active");
+    button.setAttribute("aria-expanded", expanded);
   };
 
   function markRead(id) {
@@ -693,9 +667,6 @@ var Octobox = (function() {
 
     setViewportHeight();
     window.addEventListener('resize', setViewportHeight);
-
-    // Initialize checkbox functionality - always needed
-    initShiftClickCheckboxes();
 
     document.querySelectorAll(".toast-notice").forEach(expireToast);
     showPendingNotice();
@@ -920,8 +891,11 @@ var Octobox = (function() {
   };
 
   var openModal = function() {
-    // Bootstrap 4 requires jQuery for modal plugin
-    $("#help-box").modal({ keyboard: false });
+    var helpBox = document.getElementById("help-box");
+    if (helpBox) {
+      var modal = bootstrap.Modal.getOrCreateInstance(helpBox, { keyboard: false });
+      modal.show();
+    }
   };
 
   var focusSearchInput = function(e) {
@@ -985,8 +959,8 @@ var Octobox = (function() {
     document.querySelectorAll(".header-flash-messages").forEach(el => el.remove());
     var alert_html = [
       "<div class='flex-header header-flash-messages'>",
-      "  <div class='alert alert-" + type + " fade show'>",
-      "    <button class='close' data-dismiss='alert'>x</button>",
+      "  <div class='alert alert-" + type + " alert-dismissible fade show'>",
+      "    <button type='button' class='btn-close' data-bs-dismiss='alert' aria-label='Close'></button>",
              message,
       "  </div>",
       "</div>"
@@ -1002,8 +976,8 @@ var Octobox = (function() {
   var escPressed = function(e) {
     var helpBox = document.getElementById("help-box");
     if (helpBox && helpBox.classList.contains("show")) {
-      // Bootstrap 4 requires jQuery for modal hide
-      $("#help-box").modal("hide");
+      var modal = bootstrap.Modal.getInstance(helpBox);
+      if (modal) modal.hide();
     } else if(document.querySelector(".flex-main") && document.querySelector(".flex-main").classList.contains("show-thread")){
       closeThread();
     } else if(document.activeElement === document.getElementById("search-box")) {
