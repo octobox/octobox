@@ -54,6 +54,35 @@ class DownloadServiceTest < ActiveSupport::TestCase
     end
   end
 
+  test '#download does not recreate a notification the user deleted' do
+    stub_fetch_subject_enabled(value: false)
+    stub_notifications_request(body: file_fixture('morty_notifications.json'))
+    user = create(:morty)
+    user.download_service.download
+    deleted = user.notifications.find_by!(github_id: 2147650093)
+    count = user.notifications.count
+    deleted.delete
+
+    user.reload.download_service.download
+
+    assert_nil user.notifications.find_by(github_id: deleted.github_id)
+    assert_equal count - 1, user.notifications.count
+  end
+
+  test '#download recreates a deleted notification that has new activity' do
+    stub_fetch_subject_enabled(value: false)
+    stub_notifications_request(body: file_fixture('morty_notifications.json'))
+    user = create(:morty)
+    user.download_service.download
+    deleted = user.notifications.find_by!(github_id: 2147650093)
+    deleted.delete
+    user.update_column(:last_synced_at, deleted.updated_at - 1.minute)
+
+    user.reload.download_service.download
+
+    assert user.notifications.find_by(github_id: deleted.github_id)
+  end
+
   test "#download will update and unarchive a notification" do
     stub_fetch_subject_enabled(value: false)
     expected_attributes =  build_expected_attributes(notifications_from_fixture('morty_notifications.json'))
@@ -94,7 +123,7 @@ class DownloadServiceTest < ActiveSupport::TestCase
   test "#download will set the url for a Repository invitation correctly" do
     stub_fetch_subject_enabled(value: false)
     stub_notifications_request(body: file_fixture('repository_invitation_notification.json'))
-    user = create(:user)
+    user = create(:user, last_synced_at: nil)
 
     user.download_service.download
 
@@ -136,7 +165,7 @@ class DownloadServiceTest < ActiveSupport::TestCase
 
   test '#download leaves last_synced_at alone when a notification is dropped' do
     stub_fetch_subject_enabled(value: false)
-    previous = 2.hours.ago.change(usec: 0)
+    previous = Time.utc(2016, 12, 19, 12)
     user = create(:user, last_synced_at: previous)
     stub_notifications_request(
       url: 'https://api.github.com/notifications?all=true&per_page=100',
