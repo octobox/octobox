@@ -388,8 +388,8 @@ GEM
       prism (>= 1.6.0)
       rbs (>= 4.0.0)
       tsort
-    redis (5.4.1)
-      redis-client (>= 0.22.0)
+    redis (6.1.0)
+      redis-client (= 0.31.0)
     redis-client (0.31.0)
       connection_pool
     regexp_parser (2.13.4)
@@ -536,7 +536,7 @@ DEPENDENCIES
   rails (= 8.1.4.1)
   rails-controller-testing
   rake
-  redis (< 6)
+  redis (< 7)
   rexml
   rgb
   sassc-rails
