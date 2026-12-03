@@ -26,6 +26,17 @@ class OpenCollectiveTest < ActiveSupport::TestCase
 		end
 	end
 
+	test "ignores members with no transactions" do
+		no_transactions = create(:user, github_login: 'no-transactions', github_id: '9999')
+		create(:app_installation, account_login: no_transactions.github_login, account_id: no_transactions.github_id)
+
+		Timecop.freeze(Time.local(2019, 4, 13)) do
+			Octobox::OpenCollective.sync
+		end
+
+		refute no_transactions.has_personal_plan?
+	end
+
 	test "adds new plans" do
 		Octobox::OpenCollective.apply_plan([@user.github_login], @individual_plan.name)
 		assert @user.has_personal_plan?
