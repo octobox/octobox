@@ -32,7 +32,7 @@ module Octobox
 
     def self.get_sub_names(transactions, cost)
       txs = transactions.select do |item|
-        Date.parse(item["lastTransactionAt"]) > 1.month.ago && item["github"].present?
+        item["github"].present? && item["lastTransactionAt"].present? && Date.parse(item["lastTransactionAt"]) > 1.month.ago
       end
       # check for users who have made multiple donations in the last month that tipped the jar
       tx_groups = txs.group_by{|item| item["github"].presence}

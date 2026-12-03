@@ -97,5 +97,25 @@
       "twitter":null,
       "github":"https://github.com/alex",
       "website":null
+   },
+   {
+      "MemberId":99001,
+      "createdAt":"2019-04-01 12:00",
+      "type":"USER",
+      "role":"ADMIN",
+      "isActive":true,
+      "totalAmountDonated":0,
+      "currency":"USD",
+      "lastTransactionAt":null,
+      "lastTransactionAmount":0,
+      "profile":"https://opencollective.com/no-transactions",
+      "name":"No Transactions",
+      "company":null,
+      "description":null,
+      "image":null,
+      "email":null,
+      "twitter":null,
+      "github":"https://github.com/no-transactions",
+      "website":null
    }
 ]
