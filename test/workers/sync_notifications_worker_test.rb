@@ -18,6 +18,32 @@ class SyncNotificationsWorkerTest < ActiveSupport::TestCase
     SyncNotificationsWorker.new.perform(@user.id)
   end
 
+  test 'logs a successful sync on a single line' do
+    output = capture_rails_log { SyncNotificationsWorker.new.perform(@user.id) }
+
+    assert_requested @stubbed_user_notification_sync, at_least_times: 1
+    assert_equal ["#{@user.github_login} synced their notifications"], output.lines(chomp: true)
+  end
+
+  test 'logs an unauthorized sync on a single line' do
+    DownloadService.any_instance.stubs(:download).raises(Octokit::Unauthorized)
+
+    output = capture_rails_log { SyncNotificationsWorker.new.perform(@user.id) }
+
+    assert_equal 1, output.lines.size
+    assert_match(/\A#{@user.github_login} failed to sync notifications -- /, output)
+  end
+
+  def capture_rails_log
+    io = StringIO.new
+    original = Rails.logger
+    Rails.logger = ActiveSupport::Logger.new(io, level: :info, formatter: ->(_severity, _time, _progname, msg) { "#{msg}\n" })
+    yield
+    io.string
+  ensure
+    Rails.logger = original
+  end
+
   test 'locks duplicate user notification syncs until execution' do
     assert_equal :until_executed, SyncNotificationsWorker.get_sidekiq_options['lock']
   end

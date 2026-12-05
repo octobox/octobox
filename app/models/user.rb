@@ -87,9 +87,9 @@ class User < ApplicationRecord
 
   def sync_notifications_in_foreground
     download_service.download
-    Rails.logger.info("\n\n\033[32m[#{Time.current}] INFO -- #{github_login} synced their notifications\033[0m\n\n")
+    Rails.logger.info("#{github_login} synced their notifications")
   rescue Octokit::Unauthorized => e
-    Rails.logger.warn("\n\n\033[32m[#{Time.current}] INFO -- #{github_login} failed to sync notifications -- #{e.message}\033[0m\n\n")
+    Rails.logger.warn("#{github_login} failed to sync notifications -- #{e.message}")
   end
 
   def download_service
