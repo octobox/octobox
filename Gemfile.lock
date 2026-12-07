@@ -191,7 +191,7 @@ GEM
       actionview (>= 7.0.0)
       activesupport (>= 7.0.0)
     json (3.2.0)
-    jwt (3.3.1)
+    jwt (3.3.2)
       base64
     listen (3.10.1)
       logger
