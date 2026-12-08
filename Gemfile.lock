@@ -308,7 +308,7 @@ GEM
     prism (2.1.0-arm64-darwin)
     prism (2.1.0-x86_64-darwin)
     prism (2.1.0-x86_64-linux-gnu)
-    psych (5.5.0)
+    psych (5.5.1)
       date
       stringio
     public_suffix (7.1.0)
