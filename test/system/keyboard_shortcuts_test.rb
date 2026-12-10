@@ -91,6 +91,20 @@ class KeyboardShortcutsTest < ApplicationSystemTestCase
     assert_text 'Keyboard shortcuts'
   end
 
+  test 'shortcut table fits inside the help dialog on desktop and mobile' do
+    send_keys :shift, '/'
+    table = find('#help-box.show .keyboard-mappings')
+
+    [1400, 320].each do |width|
+      page.current_window.resize_to(width, 900)
+      assert table.evaluate_script(<<~JS), "shortcut table overflows at #{width}px"
+        this.getBoundingClientRect().right <= this.closest('.modal-content').getBoundingClientRect().right
+      JS
+    end
+  ensure
+    page.current_window.resize_to(1400, 900)
+  end
+
   test 'escape closes help modal' do
     send_keys :shift, '/'
     assert_selector '#help-box.show', wait: 2

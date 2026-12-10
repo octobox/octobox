@@ -9,11 +9,11 @@ table.keyboard-mappings tr > td {
 td.keys {
   padding-right: 10px;
   text-align: right;
-  white-space: nowrap;
 }
 
 .key {
   display: inline-block;
+  white-space: nowrap;
   padding: 3px 5px;
   font: 11px Consolas, "Liberation Mono", Menlo, Courier, monospace;
   line-height: 10px;
