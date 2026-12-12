@@ -11,6 +11,10 @@ require 'admin_constraint'
 Rails.application.routes.draw do
   root to: 'notifications#index'
 
+  use_doorkeeper do
+    skip_controllers :applications, :token_info
+  end
+
   namespace :api do
     resources :notifications, only: [:index, :show], defaults: { format: 'json' } do
       collection do
