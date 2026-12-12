@@ -32,6 +32,9 @@ paths:
     get:
       tags: [Notifications]
       operationId: ReturnNotifications
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: List notifications and counts for the full result set
       parameters:
         - $ref: '#/components/parameters/page'
@@ -72,12 +75,16 @@ paths:
         '400': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/{id}.json:
     parameters:
       - $ref: '#/components/parameters/id'
     get:
       tags: [Notifications]
       operationId: GetNotification
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: Get one notification without marking it read
       responses:
         '200':
@@ -86,6 +93,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/notification'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
   /api/notifications/{id}/comments.json:
     parameters:
@@ -93,6 +101,9 @@ paths:
     get:
       tags: [Notifications]
       operationId: ListComments
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: List locally stored thread comments and reviews, oldest first
       description: The user must have thread display enabled and the subject must support comments.
       parameters:
@@ -111,6 +122,9 @@ paths:
     post:
       tags: [Notifications]
       operationId: CreateComment
+      security:
+        - BearerAuth: []
+        - OAuth: [comment]
       summary: Submit a reply to GitHub
       requestBody:
         required: true
@@ -140,6 +154,9 @@ paths:
     get:
       tags: [Notifications]
       operationId: ReturnNotificationBySubject
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: Find a notification by GitHub subject URL
       parameters:
         - name: url
@@ -155,21 +172,29 @@ paths:
                   - $ref: '#/components/schemas/notification'
                   - {type: object, maxProperties: 0}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/{id}/star.json:
     parameters:
       - $ref: '#/components/parameters/id'
     post:
       tags: [Notifications]
       operationId: StarNotification
+      security:
+        - BearerAuth: []
+        - OAuth: [write]
       summary: Toggle the star on a notification
       responses:
         '200': {description: Star toggled}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
   /api/notifications/archive_selected.json:
     post:
       tags: [Notifications]
       operationId: ArchiveNotifications
+      security:
+        - BearerAuth: []
+        - OAuth: [write]
       summary: Archive or restore selected notifications
       parameters:
         - $ref: '#/components/parameters/selection'
@@ -183,6 +208,7 @@ paths:
         '200': {description: Request processed}
         '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/delete_selected.json:
     post:
       tags: [Notifications]
@@ -196,10 +222,14 @@ paths:
         '200': {description: Request processed}
         '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/mute_selected.json:
     post:
       tags: [Notifications]
       operationId: MuteNotifications
+      security:
+        - BearerAuth: []
+        - OAuth: [write]
       summary: Mute and archive selected notifications
       parameters:
         - $ref: '#/components/parameters/selection'
@@ -209,10 +239,14 @@ paths:
         '200': {description: Request processed}
         '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/mark_read_selected.json:
     post:
       tags: [Notifications]
       operationId: MarkRead
+      security:
+        - BearerAuth: []
+        - OAuth: [write]
       summary: Mark selected notifications as read
       parameters:
         - $ref: '#/components/parameters/selection'
@@ -222,10 +256,14 @@ paths:
         '200': {description: Request processed}
         '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/sync.json:
     post:
       tags: [Notifications]
       operationId: SyncCheck
+      security:
+        - BearerAuth: []
+        - OAuth: [sync]
       summary: Start a notification sync with GitHub
       responses:
         '200':
@@ -234,11 +272,15 @@ paths:
             application/json:
               schema: {type: object, maxProperties: 0}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '503': {$ref: '#/components/responses/error'}
   /api/notifications/syncing.json:
     get:
       tags: [Notifications]
       operationId: Syncing
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: Check sync progress
       responses:
         '200':
@@ -251,10 +293,14 @@ paths:
                   error: {type: string, nullable: true}
         '423': {description: Sync in progress. The response is an empty JSON object.}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/notifications/unread_count.json:
     get:
       tags: [Notifications]
       operationId: ReturnUnreadCount
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: Count unread inbox notifications
       responses:
         '200':
@@ -267,10 +313,14 @@ paths:
                 properties:
                   count: {type: integer}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/pinned_searches.json:
     get:
       tags: [Pinned Searches]
       operationId: ReturnPinnedSearches
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: List pinned searches and their result counts
       responses:
         '200':
@@ -285,6 +335,7 @@ paths:
                     type: array
                     items: {$ref: '#/components/schemas/pinned-search'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
     post:
       tags: [Pinned Searches]
       operationId: CreatePinnedSearch
@@ -294,6 +345,7 @@ paths:
         '200': {$ref: '#/components/responses/search'}
         '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '422': {$ref: '#/components/responses/validation'}
   /api/pinned_searches/{id}.json:
     parameters:
@@ -301,10 +353,14 @@ paths:
     get:
       tags: [Pinned Searches]
       operationId: ReturnPinnedSearch
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: Get a pinned search
       responses:
         '200': {$ref: '#/components/responses/search'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
     patch:
       tags: [Pinned Searches]
@@ -315,6 +371,7 @@ paths:
         '200': {$ref: '#/components/responses/search'}
         '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
         '422': {$ref: '#/components/responses/validation'}
     delete:
@@ -324,11 +381,15 @@ paths:
       responses:
         '200': {description: Search removed}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
   /api/users/profile.json:
     get:
       tags: [Users]
       operationId: ReturnUserProfile
+      security:
+        - BearerAuth: []
+        - OAuth: [read]
       summary: Get your Octobox profile
       responses:
         '200':
@@ -341,6 +402,7 @@ paths:
                 properties:
                   user: {$ref: '#/components/schemas/user'}
         '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
   /api/users/{id}.json:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -368,6 +430,7 @@ paths:
         '200': {description: Settings updated}
         '400': {$ref: '#/components/responses/error'}
         '401': {description: Authentication failed or the ID belongs to another account}
+        '403': {$ref: '#/components/responses/error'}
         '422': {$ref: '#/components/responses/validation'}
     delete:
       tags: [Users]
@@ -376,9 +439,24 @@ paths:
       responses:
         '200': {description: Account deleted}
         '401': {description: Authentication failed or the ID belongs to another account}
+        '403': {$ref: '#/components/responses/error'}
 components:
   securitySchemes:
+    OAuth:
+      type: oauth2
+      description: Registered clients use the authorization code flow with S256 PKCE.
+      flows:
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          refreshUrl: /oauth/token
+          scopes:
+            read: Read notifications, comments, pinned searches and your profile
+            write: Star, archive, mute or mark notifications as read
+            comment: Post replies to GitHub
+            sync: Start a notification sync
     BearerAuth:
+      description: Personal Octobox API token
       type: http
       scheme: bearer
   parameters:

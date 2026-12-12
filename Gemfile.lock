@@ -136,6 +136,8 @@ GEM
     crass (1.0.9)
     date (3.6.0)
     diff-lcs (1.6.2)
+    doorkeeper (6.0.0.rc4)
+      railties (>= 5)
     dotenv (3.2.0)
     dotenv-rails (3.2.0)
       dotenv (= 3.2.0)
@@ -508,6 +510,7 @@ DEPENDENCIES
   capybara
   capybara-playwright-driver
   commonmarker (= 3.0.0)
+  doorkeeper (= 6.0.0.rc4)
   dotenv-rails
   factory_bot
   faraday (>= 2)

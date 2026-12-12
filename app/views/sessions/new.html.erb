@@ -4,6 +4,7 @@
 
   <div class='text-center py-3'>
     <%= form_tag('/auth/github', method: 'post') do %>
+     <%= hidden_field_tag :origin, params[:origin] if params[:origin].to_s.start_with?('/oauth/authorize?') %>
      <button type='submit' class='btn btn-dark'>
        <span class='me-1'>Sign in</span>
        <%= octicon 'mark-github', height: 22 %>
