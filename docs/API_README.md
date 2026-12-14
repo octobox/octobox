@@ -29,6 +29,14 @@ Separate alternative values with commas and quote values that contain spaces. Pr
 
 Pages start at 1 and default to 20 records. Set `per_page` up to 100 and follow `pagination.total_pages`. Counts by type and reason cover all matching pages. The `unread_repositories` counts include only unread matches.
 
-For bulk actions, repeat `id[]` for each notification, as in `id[]=42&id[]=43`. With `id[]=all`, the action applies to every match across pages. Use the same `q` as the list request to limit the selection. Include `inbox:true` in `q` to limit it to the inbox; other queries also match archived notifications. Explicit IDs take precedence over filters.
+For incremental reads, send `since` as an RFC 3339 timestamp with a time zone, such as `2026-01-01T12:00:00Z`. Results include only notifications whose `updated_at` is later than that instant. Local actions such as starring and archiving leave that timestamp unchanged. Keep the same cutoff through all pages. A sync stores notifications one at a time, newest first, so a read made during a sync can return a newer notification before an older one is stored. Set the next cutoff a few minutes before the newest timestamp you received, and process each `id` and `updated_at` pair once.
+
+## Notifications and comments
+
+Use the Octobox `id` from the list for `GET /api/notifications/{id}.json`. Reading a notification leaves its unread state unchanged. To fetch stored comments and reviews in chronological order, use `GET /api/notifications/{id}/comments.json` with the same pagination parameters. A comment page beyond the last returns `404`.
+
+To reply, send `POST /api/notifications/{id}/comments.json` with `Content-Type: application/json` and a body like `{"comment":{"body":"I can review this today."}}`. Thread display must be enabled and your account must have permission to comment. A `202` means Octobox accepted the reply. GitHub delivery can happen later, so check the thread before retrying.
+
+For bulk actions, repeat `id[]` for each notification, as in `id[]=42&id[]=43`. With `id[]=all`, the action applies to every match across pages. Use the same `q` and `since` as the list request to limit the selection. Include `inbox:true` in `q` to limit it to the inbox; other queries also match archived notifications. Explicit IDs take precedence over filters.
 
 See the [OpenAPI document](https://github.com/octobox/octobox/blob/main/openapi.yaml) for paths, request bodies and response fields. Read the `error` field on failed requests and `errors` for existing validation responses with status `422`.

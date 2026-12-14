@@ -7,6 +7,7 @@ namespace :api_docs do
                    "--output-dir", "public/docs",
                    "--no-private"]
     doc.files = [
+      "app/controllers/api/comments_controller.rb",
       "app/controllers/api/notifications_controller.rb",
       "app/controllers/api/pinned_searches_controller.rb",
       "app/controllers/api/users_controller.rb"

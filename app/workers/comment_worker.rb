@@ -11,17 +11,9 @@ class CommentWorker
         subject.comment_on_github(comment, user) 
       rescue Octokit::NotFound, Octokit::Unauthorized, Octokit::Forbidden
         comment.try(:destroy)
-      rescue Faraday::Error => exception
-        handle_exception(exception, user)
       end
     else
       comment.try(:destroy)
     end
-  end
-
-  private
-
-  def handle_exception(exception, user)
-    logger.error("[ERROR] CommentWorkerJob#perform #{user.github_login} - #{exception.class}: #{exception.message}")
   end
 end

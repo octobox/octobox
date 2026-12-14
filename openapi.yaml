@@ -36,6 +36,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/perPage'
+        - $ref: '#/components/parameters/since'
         - name: starred
           in: query
           description: Set true to select starred notifications. False leaves the filter off.
@@ -68,8 +69,69 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/notifications'}
         '302': {description: Page beyond the end. Follow the Location header.}
+        '400': {$ref: '#/components/responses/error'}
         '404': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
+  /api/notifications/{id}.json:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Notifications]
+      operationId: GetNotification
+      summary: Get one notification without marking it read
+      responses:
+        '200':
+          description: Notification owned by the authenticated user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/notification'}
+        '401': {$ref: '#/components/responses/error'}
+        '404': {$ref: '#/components/responses/error'}
+  /api/notifications/{id}/comments.json:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      tags: [Notifications]
+      operationId: ListComments
+      summary: List locally stored thread comments and reviews, oldest first
+      description: The user must have thread display enabled and the subject must support comments.
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/perPage'
+      responses:
+        '200':
+          description: A page of comments
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/comments'}
+        '400': {$ref: '#/components/responses/error'}
+        '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
+        '404': {$ref: '#/components/responses/error'}
+    post:
+      tags: [Notifications]
+      operationId: CreateComment
+      summary: Submit a reply to GitHub
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment]
+              properties:
+                comment:
+                  type: object
+                  required: [body]
+                  properties:
+                    body: {type: string, minLength: 1}
+      responses:
+        '202': {description: Octobox accepted the reply. Delivery may still be pending.}
+        '502': {$ref: '#/components/responses/error'}
+        '400': {$ref: '#/components/responses/error'}
+        '401': {$ref: '#/components/responses/error'}
+        '403': {$ref: '#/components/responses/error'}
+        '404': {$ref: '#/components/responses/error'}
   /api/notifications/lookup.json:
     get:
       tags: [Notifications]
@@ -108,12 +170,14 @@ paths:
       parameters:
         - $ref: '#/components/parameters/selection'
         - $ref: '#/components/parameters/filter'
+        - $ref: '#/components/parameters/since'
         - name: value
           in: query
           description: Use false to restore notifications to the inbox.
           schema: {type: boolean, default: true}
       responses:
         '200': {description: Request processed}
+        '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
   /api/notifications/delete_selected.json:
     post:
@@ -123,8 +187,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/selection'
         - $ref: '#/components/parameters/filter'
+        - $ref: '#/components/parameters/since'
       responses:
         '200': {description: Request processed}
+        '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
   /api/notifications/mute_selected.json:
     post:
@@ -134,8 +200,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/selection'
         - $ref: '#/components/parameters/filter'
+        - $ref: '#/components/parameters/since'
       responses:
         '200': {description: Request processed}
+        '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
   /api/notifications/mark_read_selected.json:
     post:
@@ -145,8 +213,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/selection'
         - $ref: '#/components/parameters/filter'
+        - $ref: '#/components/parameters/since'
       responses:
         '200': {description: Request processed}
+        '400': {$ref: '#/components/responses/error'}
         '401': {$ref: '#/components/responses/error'}
   /api/notifications/sync.json:
     post:
@@ -322,6 +392,11 @@ components:
       name: per_page
       in: query
       schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    since:
+      name: since
+      in: query
+      description: Only include notifications with updated_at strictly after this RFC 3339 timestamp. Local star and archive changes do not advance updated_at. A read made during a sync can return a newer notification before an older one is stored, so set each new cutoff a few minutes before the newest updated_at received and treat each id and updated_at pair as one result.
+      schema: {type: string, format: date-time}
     selection:
       name: 'id[]'
       in: query
@@ -336,7 +411,7 @@ components:
     filter:
       name: q
       in: query
-      description: Use the notification search syntax. Filters apply only to id[]=all. Include inbox:true to limit the selection to the inbox; other queries also match archived notifications.
+      description: Use the notification search syntax. Filters and since apply only to id[]=all. Include inbox:true to limit the selection to the inbox; other queries also match archived notifications.
       schema: {type: string}
   requestBodies:
     search:
@@ -453,3 +528,28 @@ components:
             name: {type: string}
             owner: {type: string}
             repo_url: {type: string}
+    comments:
+      type: object
+      required: [pagination, comments]
+      properties:
+        pagination:
+          type: object
+          required: [page, per_page, total_comments, total_pages]
+          properties:
+            page: {type: integer}
+            per_page: {type: integer}
+            total_comments: {type: integer}
+            total_pages: {type: integer}
+        comments:
+          type: array
+          items:
+            type: object
+            required: [id, github_id, author, body, review_state, created_at, updated_at]
+            properties:
+              id: {type: integer}
+              github_id: {type: integer, nullable: true}
+              author: {type: string, nullable: true}
+              body: {type: string, nullable: true}
+              review_state: {type: string, nullable: true}
+              created_at: {type: string, format: date-time}
+              updated_at: {type: string, format: date-time}

@@ -12,7 +12,7 @@ Rails.application.routes.draw do
   root to: 'notifications#index'
 
   namespace :api do
-    resources :notifications, only: [:index], defaults: { format: 'json' } do
+    resources :notifications, only: [:index, :show], defaults: { format: 'json' } do
       collection do
         post :archive_selected
         post :sync
@@ -26,6 +26,8 @@ Rails.application.routes.draw do
         get  :lookup
         post :delete_selected
       end
+
+      resources :comments, only: [:index, :create], defaults: { format: 'json' }
 
       member do
         post :star

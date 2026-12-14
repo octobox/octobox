@@ -37,11 +37,11 @@ class CommentWorkerTest < ActiveSupport::TestCase
     end
   end
 
-  test 'keeps the comment when GitHub cannot be reached' do
+  test 'keeps the comment and raises for a retry when GitHub cannot be reached' do
     pending = create(:comment, github_id: nil)
     post = stub_request(:post, "#{pending.subject.url}/comments").to_timeout
 
-    assert_nothing_raised { CommentWorker.new.perform(pending.id, @user.id, pending.subject.id) }
+    assert_raises(Faraday::Error) { CommentWorker.new.perform(pending.id, @user.id, pending.subject.id) }
 
     assert_requested post
     assert_nil pending.reload.github_id
