@@ -20,6 +20,12 @@
 # available at http://guides.rubyonrails.org/i18n.html.
 
 en:
+  doorkeeper:
+    scopes:
+      read: Read your profile, notifications, thread comments and pinned searches
+      write: Star, archive, mute or mark notifications as read
+      comment: Post comments on GitHub as you
+      sync: Start a notification sync with GitHub
   crud_actions:
     save: 'Save'
     cancel: 'Cancel'

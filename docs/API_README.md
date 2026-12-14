@@ -10,6 +10,21 @@ curl --get "$OCTOBOX_URL/api/notifications.json" \
   --data-urlencode 'q=inbox:true unread:true reason:review_requested'
 ```
 
+## OAuth clients
+
+An instance operator registers each client and its exact callback URL. For example, run this in a Rails console with the callback URL for your extension.
+
+```ruby
+client = Doorkeeper::Application.create!(name: 'Octobox extension', redirect_uri: 'https://client.example/callback', confidential: false, scopes: 'read write')
+puts "Client ID: #{client.uid}"
+```
+
+Use `/.well-known/oauth-authorization-server` for discovery. Request an authorization code at `/oauth/authorize` with a fresh `state` and an `S256` PKCE challenge. Check the returned state and exchange the code within five minutes at `/oauth/token` with the original verifier. Send the access token in the same bearer header as a personal token.
+
+Access tokens expire after one hour. Each refresh replaces both tokens, so save the new pair before making another request. Users can revoke access under **Settings > Manage connected applications**.
+
+The default `read` scope covers notifications, comments, pinned searches and the profile. Request `write` for starring, archiving, muting or marking notifications read. Posting replies requires `comment`, and starting a sync requires `sync`. OAuth clients cannot delete notifications, change pinned searches or manage the account.
+
 ## Search and pagination
 
 Without filters, the list shows your inbox. A search with `q` includes archived notifications unless you add `inbox:true`. Add title words to search subject titles, as in `repo:octobox/octobox -author:dependabot pagination`.
