@@ -50,7 +50,38 @@ class SubjectTest < ActiveSupport::TestCase
     assert true, label.destroyed?
   end
 
-  test 'sync_status updates the status of subject' do
+  test 'sync_status updates a rerun and clears the badge when there is no CI' do
+    sha = 'a10867b14bb761a232cd80139fbd4c0d33264240'
+    notification = create(:notification, user: create(:user))
+    subject = create(:subject, url: notification.subject_url, status: 'failure', sha: sha)
+
+    stub_checks('pending')
+    Subject.sync_status(sha, 'octobox/octobox')
+    assert_equal 'pending', subject.reload.status
+
+    stub_checks(nil)
+    Subject.sync_status(sha, 'octobox/octobox')
+    assert_nil subject.reload.status
+  end
+
+  test 'sync_status updates every subject that shares the commit' do
+    sha = 'a10867b14bb761a232cd80139fbd4c0d33264240'
+    subjects = [901, 902].map do |number|
+      url = "https://api.github.com/repos/octobox/octobox/pulls/#{number}"
+      create(:notification, user: create(:user), subject_url: url)
+      create(:subject, url: url, sha: sha)
+    end
+
+    stub_checks('success')
+    Subject.sync_status(sha, 'octobox/octobox')
+
+    assert_equal %w[success success], subjects.map { |subject| subject.reload.status }
+  end
+
+  test 'sync_status falls back to commit statuses without the Checks permission' do
+    stub_request(:get, %r{/commits/\w+/check-runs})
+      .to_return(status: 403, body: { message: 'Resource not accessible by integration' }.to_json,
+                 headers: { 'Content-Type' => 'application/json' })
     sha = 'a10867b14bb761a232cd80139fbd4c0d33264240'
     user = create(:user)
     notification = create(:notification, user: user)
@@ -65,6 +96,21 @@ class SubjectTest < ActiveSupport::TestCase
     subject.reload
 
     assert_equal 'success', subject.status
+  end
+
+  test 'sync_status keeps the status when check runs are rate limited' do
+    json = { 'Content-Type' => 'application/json' }
+    stub_request(:get, %r{/commits/\w+/check-runs})
+      .to_return(status: 403, body: { message: 'API rate limit exceeded' }.to_json, headers: json)
+    stub_request(:get, %r{/commits/\w+/status})
+      .to_return(status: 200, body: file_fixture('status_success.json'), headers: json)
+    sha = 'a10867b14bb761a232cd80139fbd4c0d33264240'
+    notification = create(:notification, user: create(:user))
+    subject = create(:subject, url: notification.subject_url, status: 'failure', sha: sha)
+
+    Subject.sync_status(sha, 'octobox/octobox')
+
+    assert_equal 'failure', subject.reload.status
   end
 
   test 'sync updates comment_count of an issue' do
@@ -558,7 +604,7 @@ class SubjectTest < ActiveSupport::TestCase
       comment = { id: id + 100, body: 'inline note', url: "#{url}/comments/#{id + 100}", user: { login: 'reviewer' }, created_at: '2026-01-02T03:04:05Z' }
       stub_request(:get, "#{url}/reviews/#{id}/comments?since").to_return(status: 200, body: [comment].to_json, headers: json)
     end
-    stub_request(:get, %r{/commits/\w+/status}).to_return(status: 200, body: file_fixture('subject_58_status.json'), headers: json)
+    stub_checks('success')
     create(:notification, subject_url: url, user: create(:user))
     subject = create(:subject, url: url)
 
@@ -670,7 +716,7 @@ class SubjectTest < ActiveSupport::TestCase
     stub_request(:get, "#{url}/comments?since").to_return(status: 200, body: '[]', headers: json)
     stub_request(:get, "#{url}/reviews?since").to_return(status: 200, body: [review].to_json, headers: json)
     stub_request(:get, "#{url}/reviews/501/comments?since").to_return(status: 200, body: [review_comment].to_json, headers: json)
-    stub_request(:get, %r{/commits/\w+/status}).to_return(status: 200, body: file_fixture('subject_58_status.json'), headers: json)
+    stub_checks('success')
     create(:notification, subject_url: url, user: create(:user))
     subject = create(:subject, url: url)
 
@@ -683,8 +729,7 @@ class SubjectTest < ActiveSupport::TestCase
   test 'sync leaves the status empty while a pending status has no checks' do
     remote_subject = load_fixture('subject_58.json')
     stub_request(:get, %r{/(issues|pulls)/1141/(comments|reviews)}).to_return(status: 404)
-    stub_request(:get, %r{/commits/\w+/status})
-      .to_return(status: 200, body: { state: 'pending', statuses: [] }.to_json, headers: { 'Content-Type' => 'application/json' })
+    stub_checks(nil)
     create(:notification, subject_url: remote_subject['url'], user: create(:user))
     subject = create(:subject, url: remote_subject['url'])
 
@@ -699,6 +744,7 @@ class SubjectTest < ActiveSupport::TestCase
     app_installation = create(:app_installation)
     create(:repository, full_name: 'octobox/octobox', app_installation: app_installation)
     stub_request(:get, %r{/(issues|pulls)/1141/(comments|reviews)}).to_return(status: 404)
+    stub_checks(nil)
     status = stub_request(:get, %r{/commits/\w+/status})
       .with(headers: { 'Authorization' => 'token v1.1f699f1069f60xxx' })
       .to_return(status: 200, body: file_fixture('subject_58_status.json'), headers: { 'Content-Type' => 'application/json' })

@@ -1,4 +1,14 @@
 module StubHelper
+  def stub_checks(state)
+    json = { 'Content-Type' => 'application/json' }
+    pending = state == 'pending'
+    runs = state ? [{ status: pending ? 'in_progress' : 'completed', conclusion: (state unless pending) }] : []
+    stub_request(:get, %r{/commits/\w+/check-runs})
+      .to_return(body: { total_count: runs.size, check_runs: runs }.to_json, headers: json)
+    stub_request(:get, %r{/commits/\w+/status})
+      .to_return(body: { state: 'pending', statuses: [] }.to_json, headers: json)
+  end
+
   def stub_env_var(variable, value = nil)
     stub_env({"#{variable}": value})
   end
@@ -77,8 +87,7 @@ module StubHelper
       stub_request(:get, review["pull_request_url"]+'/reviews/'+review["id"].to_s+'/comments?since')
         .to_return({ status: 200, body: file_fixture("subject_58_review_#{review["id"]}.json"), headers: headers })
     end
-    stub_request(:get, /\/commits\/\w*\/status/)
-      .to_return({ status: 200, body: file_fixture('subject_58_status.json'), headers: { 'Content-Type' => 'application/json' } })
+    stub_checks('success')
   end
 
   def stub_comments_requests(extra_headers: {})
@@ -88,8 +97,7 @@ module StubHelper
       .to_return({ status: 200, body: file_fixture('comments.json'), headers: headers })
     stub_request(:get, /\/reviews\?since\z/)
       .to_return({ status: 200, body: file_fixture('comments.json'), headers: headers })
-    stub_request(:get, /\/commits\/\w*\/status/)
-    .to_return({ status: 200, body: file_fixture('comments.json'), headers: headers })
+    stub_checks(nil)
   end
 
   def stub_access_tokens_request(extra_headers: {})
