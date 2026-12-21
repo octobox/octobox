@@ -37,7 +37,7 @@ gem 'jwt'
 gem 'oj'
 gem 'ostruct'
 gem 'yard', require: false
-gem 'commonmarker', '3.0.0'
+gem 'commonmarker', '3.0.1'
 gem 'pg'
 gem 'rexml'
 gem 'omniauth-rails_csrf_protection'
