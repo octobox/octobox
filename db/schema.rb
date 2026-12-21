@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_07_05_000000) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_20_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_stat_statements"
   enable_extension "plpgsql"
@@ -140,6 +140,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_07_05_000000) do
     t.boolean "draft", default: false
     t.string "title"
     t.index ["repository_full_name"], name: "index_subjects_on_repository_full_name"
+    t.index ["sha"], name: "index_subjects_on_sha"
     t.index ["url"], name: "index_subjects_on_url"
   end
 
