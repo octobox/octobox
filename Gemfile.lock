@@ -388,7 +388,7 @@ GEM
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
     stringio (3.2.3)
-    strscan (3.1.8)
+    strscan (3.2.0)
     terser (1.2.9)
       execjs (>= 0.3.0, < 3)
     thor (1.5.0)
