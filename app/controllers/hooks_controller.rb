@@ -30,6 +30,8 @@ class HooksController < ApplicationController
       MarketplacePurchaseWorker.perform_async_if_configured(payload)  if ['purchased', 'cancelled', 'changed'].include?(payload['action'])
     when 'status'
       SyncStatusWorker.perform_async_if_configured(payload['sha'], payload['name'])
+    when 'check_run', 'check_suite'
+      SyncStatusWorker.debounce(payload[event_header]['head_sha'], payload['repository']['full_name'])
     when 'repository'
       SyncRepositoryWorker.perform_async_if_configured(payload['repository'])
     end
