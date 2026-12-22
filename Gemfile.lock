@@ -143,7 +143,7 @@ GEM
       bigdecimal (>= 2.0)
       ffi (~> 1.0)
     hashdiff (2.0.0)
-    hashie (6.0.0)
+    hashie (6.1.0)
       logger
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
@@ -225,7 +225,7 @@ GEM
       sawyer (~> 0.9)
     oj (3.17.8)
       bigdecimal (>= 3.0)
-    omniauth (2.4.2)
+    omniauth (2.4.3)
       hashie (>= 3.5.2)
       logger
       rack (>= 2.2.8)
